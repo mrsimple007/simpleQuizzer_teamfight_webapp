@@ -391,6 +391,12 @@ const I18N = {
         switchTeamTitle: "Switch Team",
         waitingPlayers: "Waiting for players...",
         startBattle: "⚔️ Start Battle!",
+        waitingHost: "⏳ Waiting for the host to start...",
+        not_owner: "Only the room creator can start the battle",
+        need_players: "Need at least 2 players on different teams",
+        max_teams: "Maximum 6 teams",
+        not_authenticated: "Open this room from the bot in Telegram",
+        authFailed: "Could not verify your Telegram account. Open the room again from the bot.",
         waitingMin: "Waiting for players... ({n}/2 min)",
         getReady: "Get Ready!",
         stats: "Stats",
@@ -443,6 +449,12 @@ const I18N = {
         switchTeamTitle: "Сменить команду",
         waitingPlayers: "Ожидание игроков...",
         startBattle: "⚔️ Начать битву!",
+        waitingHost: "⏳ Ждём, когда создатель начнёт...",
+        not_owner: "Начать битву может только создатель комнаты",
+        need_players: "Нужно минимум 2 игрока в разных командах",
+        max_teams: "Максимум 6 команд",
+        not_authenticated: "Откройте комнату из бота в Telegram",
+        authFailed: "Не удалось проверить ваш аккаунт Telegram. Откройте комнату заново из бота.",
         waitingMin: "Ожидание... ({n}/2 мин)",
         getReady: "Приготовьтесь!",
         stats: "Статистика",
@@ -495,6 +507,12 @@ const I18N = {
         switchTeamTitle: "Jamoani almashtirish",
         waitingPlayers: "O'yinchilar kutilmoqda...",
         startBattle: "⚔️ Jangni boshlash!",
+        waitingHost: "⏳ Xona egasi boshlashini kuting...",
+        not_owner: "Jangni faqat xonani yaratgan odam boshlay oladi",
+        need_players: "Turli jamoalarda kamida 2 o'yinchi kerak",
+        max_teams: "Ko'pi bilan 6 ta jamoa",
+        not_authenticated: "Xonani Telegramdagi bot orqali oching",
+        authFailed: "Telegram akkauntingizni tekshirib bo'lmadi. Xonani bot orqali qayta oching.",
         waitingMin: "Kutilmoqda... ({n}/2 min)",
         getReady: "Tayyor bo'ling!",
         stats: "Statistika",
@@ -570,7 +588,7 @@ tg?.ready(); tg?.expand();
 
 const S = {
     roomId:null, ws:null,
-    userId:null, firstName:null, username:null,
+    userId:null, firstName:null, username:null, isOwner:false,
     myTeam:null, teams:{}, teamScores:{},
     curQ:null, timerInt:null, answered:false,
     myAnswerIdx:null,
@@ -597,6 +615,7 @@ async function init(){
         const u = tg.initDataUnsafe.user;
         S.userId = u.id; S.firstName = u.first_name; S.username = u.username||"";
     } else {
+        // Opened outside Telegram: the server rejects this unless ALLOW_UNVERIFIED_INIT_DATA=1 (local dev).
         S.userId = Math.floor(Math.random()*1e6);
         S.firstName = "Player"+S.userId; S.username = "";
     }
@@ -628,6 +647,11 @@ async function init(){
 function connectWS(){
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     S.ws = new WebSocket(`${proto}//${location.host}/ws/${S.roomId}`);
+    S.ws.onopen    = () => send({
+        type: "auth",
+        init_data: tg?.initData || "",
+        dev_user: {id: S.userId, first_name: S.firstName, username: S.username},
+    });
     S.ws.onmessage = e => handleMsg(JSON.parse(e.data));
     S.ws.onerror   = () => showErr(t("connError"));
     S.ws.onclose   = () => {
@@ -644,7 +668,14 @@ function handleMsg(d){
         case "room_state":
             if(d.teams) S.teams = d.teams;
             if(d.quiz_time) { document.getElementById("q-time").textContent = d.quiz_time; }
-            renderTeams(); showState("s-lobby"); break;
+            renderTeams(); updateStart(); showState("s-lobby"); break;
+
+        case "auth_ok":
+            S.userId = d.user_id; S.isOwner = !!d.is_owner;
+            renderTeams(); updateStart(); break;
+
+        case "auth_error":
+            showErr(t("authFailed")); break;
 
         case "teams_updated":
         case "player_joined":
@@ -677,7 +708,7 @@ function handleMsg(d){
             break;
 
         case "error":
-            toast(d.message, "err"); break;
+            toast((d.code && I18N.en[d.code]) ? t(d.code) : d.message, "err"); break;
     }
 }
 
@@ -695,12 +726,12 @@ function renderTeams(){
     for(const [tid, team] of Object.entries(S.teams)){
         const pl  = team.players || [];
         const cnt = pl.length;
-        const playerNames = pl.length > 0 ? pl.map(p => p.first_name).join(", ") : "";
+        const playerNames = pl.length > 0 ? pl.map(p => esc(p.first_name)).join(", ") : "";
         const c = document.createElement("div");
         c.className = "tsc"; c.style.setProperty("--tc", team.color);
         c.innerHTML = `<div class="tsc-glow"></div>
             <div class="tsc-emoji">${team.emoji}</div>
-            <div class="tsc-name">${team.name}</div>
+            <div class="tsc-name">${esc(team.name)}</div>
             <div class="tsc-cnt">${cnt} ${t('players')}</div>
             <div class="tsc-players">${playerNames}</div>
             <button class="tsc-btn" onclick="joinTeam('${tid}')">${t('join')}</button>`;
@@ -714,15 +745,15 @@ function renderTeams(){
         const playerChips = pl.length === 0
             ? `<div class="no-p">—</div>`
             : pl.map(p => `<div class="p-chip ${p.user_id===S.userId?"me":""}">
-                <div class="p-av">${(p.first_name||"?")[0].toUpperCase()}</div>
-                <span>${p.first_name}${p.user_id===S.userId?` <em>(${t('you')})</em>`:""}</span>
+                <div class="p-av">${esc((p.first_name||"?")[0].toUpperCase())}</div>
+                <span>${esc(p.first_name)}${p.user_id===S.userId?` <em>(${t('you')})</em>`:""}</span>
               </div>`).join("");
         const c = document.createElement("div");
         c.className = "team-card"; c.style.setProperty("--tc", team.color);
         c.innerHTML = `<div class="tc-top">
             <span class="tc-emoji">${team.emoji}</span>
             <div class="tc-info">
-                <span class="tc-name">${team.name}</span>
+                <span class="tc-name">${esc(team.name)}</span>
                 <span class="tc-count">${pl.length} ${t('players')}</span>
             </div></div>
             <div class="tc-players">${playerChips}</div>`;
@@ -752,7 +783,7 @@ function switchTeam(){
         const pl = team.players || [];
         c.innerHTML = `<div class="tsc-glow"></div>
             <div class="tsc-emoji">${team.emoji}</div>
-            <div class="tsc-name">${team.name}</div>
+            <div class="tsc-name">${esc(team.name)}</div>
             <div class="tsc-cnt">${pl.length} ${t('players')}</div>
             <button class="tsc-btn" onclick="doSwitch('${tid}')">${t('switchTeam')}</button>`;
         sg.appendChild(c);
@@ -776,12 +807,17 @@ function updateStart(){
         if(c > 0) withP++;
         total += c;
     }
+    if(!S.isOwner){
+        btn.disabled = true;
+        btn.textContent = t("waitingHost");
+        return;
+    }
     const ok = total >= 2 && withP >= 2;
     btn.disabled = !ok;
     btn.textContent = ok ? t("startBattle") : t("waitingMin", {n: total});
 }
 
-function startGame(){ send({type:"start_game"}); }
+function startGame(){ if(S.isOwner) send({type:"start_game"}); }
 
 // ══════════════════════════════════════════
 //  ADD TEAM MODAL
@@ -842,7 +878,7 @@ function showQ(d){
         const b = document.createElement("button");
         b.className = "opt"; b.id = `opt-${i}`;
         b.style.setProperty("--oc", OPT_COLORS[i % OPT_COLORS.length]);
-        b.innerHTML = `<span class="opt-ltr">${LETTERS[i]}</span><span class="opt-txt">${opt}</span>`;
+        b.innerHTML = `<span class="opt-ltr">${LETTERS[i]}</span><span class="opt-txt">${esc(opt)}</span>`;
         b.onclick = () => submitAns(i, b);
         optsEl.appendChild(b);
     });
@@ -1043,7 +1079,7 @@ function showFin(d){
         const e2 = document.createElement("div");
         e2.className = "fin-sc" + (tid === d.winner_team ? " winner" : "");
         e2.style.setProperty("--tc", team.color);
-        e2.innerHTML = `<div class="fin-emoji">${team.emoji}</div><div class="fin-name">${team.name}</div><div class="fin-pts">${score}</div>`;
+        e2.innerHTML = `<div class="fin-emoji">${team.emoji}</div><div class="fin-name">${esc(team.name)}</div><div class="fin-pts">${score}</div>`;
         fs.appendChild(e2);
     }
 
@@ -1055,8 +1091,8 @@ function showFin(d){
         e2.className = "lb-item"; e2.style.setProperty("--tc", team.color);
         e2.innerHTML = `<span class="lb-rank">${medals[i] || "#"+(i+1)}</span>
             <div class="lb-info">
-                <span class="lb-name">${p.first_name}</span>
-                <span class="lb-team">${team.emoji} ${team.name}</span>
+                <span class="lb-name">${esc(p.first_name)}</span>
+                <span class="lb-team">${team.emoji} ${esc(team.name)}</span>
             </div>
             <span class="lb-score">${p.score} pts</span>`;
         ll.appendChild(e2);
@@ -1508,7 +1544,7 @@ function openStats(){
 
         const opts = q.options || [];
         const correctText = (q.correct_idx >= 0 && opts[q.correct_idx])
-            ? `✅ ${t("correctAns")}: ${LETTERS[q.correct_idx]}. ${opts[q.correct_idx]}`
+            ? `✅ ${t("correctAns")}: ${LETTERS[q.correct_idx]}. ${esc(opts[q.correct_idx])}`
             : "";
 
         let rows = "";
@@ -1516,15 +1552,15 @@ function openStats(){
             const ans = q.answers[pl.uid];
             if(ans){
                 rows += `<div class="stats-row">
-                    <div class="s-av" style="background:${ans.teamColor}">${(pl.name||"?")[0].toUpperCase()}</div>
-                    <span class="s-name">${pl.name}</span>
+                    <div class="s-av" style="background:${ans.teamColor}">${esc((pl.name||"?")[0].toUpperCase())}</div>
+                    <span class="s-name">${esc(pl.name)}</span>
                     <span class="s-badge ${ans.correct?"ok":"no"}">${ans.correct ? t("correctLabel") : t("wrongLabel")}</span>
                     <span class="s-pts ${ans.correct?"earned":"zero"}">${ans.correct?"+"+ans.pts:"—"}</span>
                 </div>`;
             } else {
                 rows += `<div class="stats-row">
-                    <div class="s-av" style="background:${pl.teamColor}">${(pl.name||"?")[0].toUpperCase()}</div>
-                    <span class="s-name">${pl.name}</span>
+                    <div class="s-av" style="background:${pl.teamColor}">${esc((pl.name||"?")[0].toUpperCase())}</div>
+                    <span class="s-name">${esc(pl.name)}</span>
                     <span class="s-badge sk">${t("skipped")}</span>
                     <span class="s-pts zero">—</span>
                 </div>`;
@@ -1532,7 +1568,7 @@ function openStats(){
         }
 
         block.innerHTML = `<div class="stats-q-num">Q${qi+1} / ${S.qLog.length}</div>
-            <div class="stats-q-text">${q.text}</div>
+            <div class="stats-q-text">${esc(q.text)}</div>
             ${correctText ? `<div class="stats-correct-ans">${correctText}</div>` : ""}
             ${rows}`;
         body.appendChild(block);
@@ -1577,6 +1613,7 @@ function showErr(msg, showHint = false){
     }
 }
 function el(id){ return document.getElementById(id); }
+function esc(v){ return String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function setText(id, txt){ const e2 = document.getElementById(id); if(e2) e2.textContent = txt; }
 
 let _tt;

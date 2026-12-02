@@ -1,4 +1,4 @@
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -6,13 +6,18 @@ from typing import Dict, List, Set, Optional
 from pydantic import BaseModel
 from collections import defaultdict
 from dataclasses import dataclass, field
+from urllib.parse import parse_qsl
 import asyncio
+import hashlib
+import hmac
 import json
 import uuid
 import os
 import logging
+import time
 from datetime import datetime, timezone
 
+logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = FastAPI()
@@ -20,7 +25,7 @@ app = FastAPI()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -34,6 +39,82 @@ async def serve_index():
 @app.get("/index.html")
 async def serve_index_html():
     return FileResponse("index.html")
+
+# ==================== AUTH CONFIG ====================
+# Env TELEGRAM_BOT_TOKENS: comma-separated tokens of every bot that opens this Mini App.
+# They are used only to check Telegram's initData signature, never logged or sent anywhere.
+SIGNER_LIST = [s.strip() for s in os.getenv("TELEGRAM_BOT_TOKENS", "").split(",") if s.strip()]
+# Local development only: trust the user object sent by the client without a signature.
+ALLOW_UNVERIFIED = os.getenv("ALLOW_UNVERIFIED_INIT_DATA", "") == "1"
+# Env MULTIPLAYER_API_SECRET: when set, POST /api/create-room requires the same value in X-Api-Secret.
+CREATE_ROOM_AUTH = os.getenv("MULTIPLAYER_API_SECRET", "")
+INIT_DATA_MAX_AGE = 24 * 3600
+
+PUBLIC_URL = os.getenv("PUBLIC_URL", "https://simplequizzerteamfightwebapp-production.up.railway.app")
+
+MAX_TEAMS = 6
+MAX_TEAM_NAME = 20
+MAX_QUESTIONS = 500
+MAX_ROOMS = 2000
+
+if not SIGNER_LIST and not ALLOW_UNVERIFIED:
+    logger.error("TELEGRAM_BOT_TOKENS is not set: players cannot be verified, so nobody can join rooms.")
+if ALLOW_UNVERIFIED:
+    logger.warning("ALLOW_UNVERIFIED_INIT_DATA=1: user identity is NOT verified. Never use this in production.")
+
+
+def verify_init_data(init_data: str) -> Optional[dict]:
+    """Validate Telegram WebApp initData
+    (https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app).
+    Returns the user dict if the hash matches one of the configured bots and auth_date is fresh."""
+    if not init_data or len(init_data) > 4096:
+        return None
+    try:
+        pairs = dict(parse_qsl(init_data, keep_blank_values=True, strict_parsing=True))
+    except ValueError:
+        return None
+    received_hash = pairs.pop("hash", None)
+    if not received_hash:
+        return None
+    check_string = "\n".join(f"{k}={pairs[k]}" for k in sorted(pairs))
+    valid = False
+    for bot_tok in SIGNER_LIST:
+        derived = hmac.new(b"WebAppData", bot_tok.encode(), hashlib.sha256).digest()
+        expected = hmac.new(derived, check_string.encode(), hashlib.sha256).hexdigest()
+        if hmac.compare_digest(expected, received_hash):
+            valid = True
+            break
+    if not valid:
+        return None
+    try:
+        auth_date = int(pairs.get("auth_date", "0"))
+    except ValueError:
+        return None
+    if time.time() - auth_date > INIT_DATA_MAX_AGE:
+        return None
+    try:
+        user = json.loads(pairs.get("user", ""))
+    except ValueError:
+        return None
+    if not isinstance(user, dict) or not isinstance(user.get("id"), int):
+        return None
+    return user
+
+
+def identify(data: dict) -> Optional[dict]:
+    """Return {'id','first_name','username'} for an auth message, or None."""
+    user = verify_init_data(data.get("init_data") or "")
+    if user is None and ALLOW_UNVERIFIED:
+        dev = data.get("dev_user") or {}
+        if isinstance(dev, dict) and isinstance(dev.get("id"), int):
+            user = dev
+    if user is None:
+        return None
+    return {
+        "id": user["id"],
+        "first_name": str(user.get("first_name") or "Player")[:64],
+        "username": str(user.get("username") or "")[:64],
+    }
 
 # ==================== TEAM TEMPLATES ===================
 TEAM_TEMPLATES = [
@@ -64,7 +145,8 @@ def save_rooms_to_disk():
                 "room_id": room.room_id,
                 "quiz_id": room.quiz_id,
                 "quiz_data": room.quiz_data,
-                "state": room.state if room.state == "lobby" else "lobby",
+                "creator_id": room.creator_id,
+                "state": "lobby",
                 "created_at": room.created_at,
                 "next_team_idx": room.next_team_idx,
                 "teams": {
@@ -97,7 +179,8 @@ def load_rooms_from_disk():
                 room_id=rd["room_id"],
                 quiz_id=rd["quiz_id"],
                 quiz_data=rd["quiz_data"],
-                state=rd.get("state", "lobby"),
+                creator_id=rd.get("creator_id"),
+                state="lobby",
                 created_at=rd.get("created_at", now),
                 next_team_idx=rd.get("next_team_idx", 3),
             )
@@ -136,11 +219,13 @@ class Room:
     room_id: str
     quiz_id: str
     quiz_data: dict
+    creator_id: Optional[int] = None
     players: Dict[int, Player] = field(default_factory=dict)
     teams: Dict[str, Team] = field(default_factory=dict)
     state: str = "lobby"
-    current_question_idx: int = 0
+    current_question_idx: int = -1
     question_start_time: Optional[float] = None
+    answers_open: bool = False
     created_at: float = field(default_factory=lambda: datetime.now(timezone.utc).timestamp())
     next_team_idx: int = 3
 
@@ -151,7 +236,7 @@ class Room:
             self.teams[tid] = Team(team_id=tid, name=t["name"], color=t["color"], emoji=t["emoji"])
 
     def add_team(self, custom_name: Optional[str] = None) -> Optional[Team]:
-        if len(self.teams) >= len(TEAM_TEMPLATES):
+        if len(self.teams) >= MAX_TEAMS:
             return None
         used_colors = {team.color for team in self.teams.values()}
         chosen = None
@@ -164,8 +249,8 @@ class Room:
             return None
         self.next_team_idx += 1
         tid = f"team_{len(self.teams)}"
-        team_name = custom_name.strip() if custom_name and custom_name.strip() else chosen["name"]
-        new_team = Team(team_id=tid, name=team_name, color=chosen["color"], emoji=chosen["emoji"])
+        name = custom_name.strip()[:MAX_TEAM_NAME] if isinstance(custom_name, str) else ""
+        new_team = Team(team_id=tid, name=name or chosen["name"], color=chosen["color"], emoji=chosen["emoji"])
         self.teams[tid] = new_team
         return new_team
 
@@ -192,6 +277,8 @@ class Room:
 # ==================== GLOBAL STATE ====================
 rooms: Dict[str, Room] = {}
 connections: Dict[str, List[WebSocket]] = defaultdict(list)
+# websocket -> verified user id (set only after a successful "auth" message)
+socket_users: Dict[WebSocket, int] = {}
 
 # ==================== STARTUP ====================
 @app.on_event("startup")
@@ -222,15 +309,24 @@ class CreateRoomRequest(BaseModel):
     creator_id: int
 
 @app.post("/api/create-room")
-async def create_room(request: CreateRoomRequest):
+async def create_room(request: CreateRoomRequest,
+                      api_auth: Optional[str] = Header(default=None, alias="X-Api-Secret")):
+    if CREATE_ROOM_AUTH and not hmac.compare_digest(api_auth or "", CREATE_ROOM_AUTH):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    questions = request.quiz_data.get("questions")
+    if not isinstance(questions, list) or not questions or len(questions) > MAX_QUESTIONS:
+        raise HTTPException(status_code=400, detail="Invalid quiz")
+    if len(rooms) >= MAX_ROOMS:
+        raise HTTPException(status_code=503, detail="Too many active rooms")
+
     room_id = str(uuid.uuid4())[:8]
-    room = Room(room_id=room_id, quiz_id=request.quiz_id, quiz_data=request.quiz_data)
+    room = Room(room_id=room_id, quiz_id=request.quiz_id, quiz_data=request.quiz_data,
+                creator_id=request.creator_id)
     room.add_default_teams()
     rooms[room_id] = room
     save_rooms_to_disk()
 
-    web_app_url = f"https://simplequizzerteamfightwebapp-production.up.railway.app?room={room_id}"
-    return {"room_id": room_id, "web_app_url": web_app_url}
+    return {"room_id": room_id, "web_app_url": f"{PUBLIC_URL}?room={room_id}"}
 
 
 @app.get("/api/room/{room_id}")
@@ -249,17 +345,22 @@ async def get_room(room_id: str):
 
 # ==================== WEBSOCKET ====================
 
+def _error(code: str, message: str) -> dict:
+    return {"type": "error", "code": code, "message": message}
+
+
 @app.websocket("/ws/{room_id}")
 async def websocket_endpoint(websocket: WebSocket, room_id: str):
     await websocket.accept()
 
     if room_id not in rooms:
-        await websocket.send_json({"type": "error", "message": "Room not found"})
+        await websocket.send_json(_error("room_not_found", "Room not found"))
         await websocket.close()
         return
 
     connections[room_id].append(websocket)
-    user_id = None
+    user_id: Optional[int] = None
+    profile: Optional[dict] = None
 
     try:
         room = rooms[room_id]
@@ -272,14 +373,41 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
         })
 
         async for raw in websocket.iter_text():
-            data = json.loads(raw)
+            try:
+                data = json.loads(raw)
+            except ValueError:
+                continue
+            if not isinstance(data, dict):
+                continue
             msg_type = data.get("type")
-            room = rooms[room_id]
+            room = rooms.get(room_id)
+            if room is None:
+                break
+
+            # ----- AUTH (must come first) -----
+            if msg_type == "auth":
+                profile = identify(data)
+                if profile is None:
+                    await websocket.send_json({"type": "auth_error"})
+                    continue
+                user_id = profile["id"]
+                socket_users[websocket] = user_id
+                await websocket.send_json({
+                    "type": "auth_ok",
+                    "user_id": user_id,
+                    "is_owner": room.creator_id is not None and user_id == room.creator_id,
+                })
+                continue
+
+            if user_id is None:
+                await websocket.send_json(_error("not_authenticated", "Open this room from Telegram"))
+                continue
 
             # ----- ADD TEAM -----
             if msg_type == "add_team":
-                custom_name = data.get("custom_name")
-                new_team = room.add_team(custom_name=custom_name)
+                if room.state != "lobby":
+                    continue
+                new_team = room.add_team(custom_name=data.get("custom_name"))
                 if new_team:
                     save_rooms_to_disk()
                     await broadcast(room_id, {
@@ -287,27 +415,24 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                         "teams": room.teams_as_dict(),
                     })
                 else:
-                    await websocket.send_json({"type": "error", "message": "Maximum 6 teams reached"})
+                    await websocket.send_json(_error("max_teams", f"Maximum {MAX_TEAMS} teams reached"))
 
             # ----- JOIN / SWITCH TEAM -----
             elif msg_type == "join":
-                user_id = data["user_id"]
-                username = data.get("username", "")
-                first_name = data.get("first_name", "Player")
-                team = data.get("team", list(room.teams.keys())[0])
-
+                if room.state != "lobby":
+                    continue
+                team = data.get("team")
                 if team not in room.teams:
-                    team = list(room.teams.keys())[0]
+                    team = next(iter(room.teams))
 
                 if user_id not in room.players:
                     room.players[user_id] = Player(
                         user_id=user_id,
-                        username=username,
-                        first_name=first_name,
+                        username=profile["username"],
+                        first_name=profile["first_name"],
                         team=team,
                     )
                 else:
-                    # Allow team switching
                     room.players[user_id].team = team
 
                 await broadcast(room_id, {
@@ -315,29 +440,22 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                     "teams": room.teams_as_dict(),
                 })
 
-            # ----- START GAME -----
+            # ----- START GAME (room creator only) -----
             elif msg_type == "start_game":
+                if user_id != room.creator_id:
+                    await websocket.send_json(_error("not_owner", "Only the room creator can start the battle"))
+                    continue
+                if room.state != "lobby":
+                    continue
                 teams_with_players = sum(
                     1 for tid in room.teams
                     if any(p.team == tid for p in room.players.values())
                 )
                 if len(room.players) < 2 or teams_with_players < 2:
-                    await websocket.send_json({
-                        "type": "error",
-                        "message": "Need at least 2 players on different teams",
-                    })
-                    continue
-
-                if room.state != "lobby":
+                    await websocket.send_json(_error("need_players", "Need at least 2 players on different teams"))
                     continue
 
                 room.state = "countdown"
-
-                for i in range(3, 0, -1):
-                    await broadcast(room_id, {"type": "countdown", "seconds": i})
-                    await asyncio.sleep(1)
-
-                room.state = "playing"
                 asyncio.create_task(run_quiz(room_id))
 
             # ----- ANSWER -----
@@ -346,27 +464,31 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                 if not player or room.state != "playing":
                     continue
 
-                question_idx = data["question_idx"]
-                answer_idx = data["answer"]
-
+                question_idx = data.get("question_idx")
+                answer_idx = data.get("answer")
+                # Only the question on screen now, and only until the server reveals the answer.
+                # (Late answers used to be accepted after the correct option was revealed.)
+                if not room.answers_open or question_idx != room.current_question_idx:
+                    continue
+                quiz_time = room.quiz_data.get("quiz_time", 30)
+                time_elapsed = datetime.now(timezone.utc).timestamp() - room.question_start_time
                 if question_idx in player.answered_questions:
+                    continue
+
+                question = room.quiz_data["questions"][question_idx]
+                options = question.get("options", [])
+                if not isinstance(answer_idx, int) or isinstance(answer_idx, bool) \
+                        or not 0 <= answer_idx < len(options):
                     continue
                 player.answered_questions.add(question_idx)
 
-                question = room.quiz_data["questions"][question_idx]
                 correct_answer = question.get("correct_answer")
-
                 if isinstance(correct_answer, int):
                     is_correct = answer_idx == correct_answer
                 else:
-                    options = question["options"]
-                    is_correct = (
-                        answer_idx < len(options) and options[answer_idx] == correct_answer
-                    )
+                    is_correct = options[answer_idx] == correct_answer
 
                 if is_correct:
-                    time_elapsed = datetime.now(timezone.utc).timestamp() - room.question_start_time
-                    quiz_time = room.quiz_data.get("quiz_time", 30)
                     time_ratio = max(0.0, 1.0 - (time_elapsed / max(quiz_time, 1)))
                     points = int(500 + (500 * time_ratio))
                     player.score += points
@@ -393,11 +515,14 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
     except WebSocketDisconnect:
         pass
     finally:
-        if websocket in connections[room_id]:
+        socket_users.pop(websocket, None)
+        if websocket in connections.get(room_id, []):
             connections[room_id].remove(websocket)
-        if user_id and room_id in rooms:
-            room = rooms[room_id]
-            if user_id in room.players:
+        room = rooms.get(room_id)
+        # Remove the player only in the lobby, and only if they have no other open tab.
+        if user_id is not None and room and room.state == "lobby" and user_id in room.players:
+            still_here = any(socket_users.get(ws) == user_id for ws in connections.get(room_id, []))
+            if not still_here:
                 del room.players[user_id]
                 await broadcast(room_id, {
                     "type": "player_left",
@@ -408,14 +533,21 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
 # ==================== HELPERS ====================
 
 async def broadcast(room_id: str, message: dict):
-    for ws in connections[room_id]:
+    for ws in list(connections.get(room_id, [])):
         try:
             await ws.send_json(message)
         except Exception:
             pass
 
 async def run_quiz(room_id: str):
-    room = rooms[room_id]
+    for i in range(3, 0, -1):
+        await broadcast(room_id, {"type": "countdown", "seconds": i})
+        await asyncio.sleep(1)
+
+    room = rooms.get(room_id)
+    if room is None:
+        return
+    room.state = "playing"
     questions = room.quiz_data.get("questions", [])
     quiz_time = room.quiz_data.get("quiz_time", 30)
 
@@ -428,6 +560,7 @@ async def run_quiz(room_id: str):
 
         room.current_question_idx = idx
         room.question_start_time = datetime.now(timezone.utc).timestamp()
+        room.answers_open = True
 
         # Determine correct_idx for broadcasting at question end
         correct_answer = question.get("correct_answer")
@@ -452,6 +585,7 @@ async def run_quiz(room_id: str):
 
         # Wait for the question time
         await asyncio.sleep(quiz_time)
+        room.answers_open = False
 
         # Broadcast question_ended so clients can reveal correct answer
         await broadcast(room_id, {
@@ -505,4 +639,4 @@ async def finish_quiz(room_id: str):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8080, workers=1)
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8080")), workers=1)

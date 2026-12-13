@@ -139,6 +139,29 @@ async def load_quiz(quiz_id: str) -> Dict:
     return row
 
 
+_count_cache: Dict[str, tuple] = {}   # quiz_id -> (expires_at, playable question count)
+COUNT_CACHE_TTL = 3600
+
+
+async def playable_counts(quiz_ids: List[str]) -> Dict[str, int]:
+    """Questions the player will actually show, so the library total matches the player.
+    One query for the ids not cached yet."""
+    now = time.time()
+    out = {i: v[1] for i in quiz_ids if (v := _count_cache.get(i)) and v[0] > now}
+    missing = [i for i in quiz_ids if i not in out]
+    if missing:
+        r = await _run(lambda: _sb().table("quizzes_simplequiz").select("id,quiz_data")
+                       .in_("id", missing).execute())
+        for row in r.data or []:
+            n = sum(1 for q in questions_of(row) if playable(q))
+            out[str(row["id"])] = n
+            _count_cache[str(row["id"])] = (now + COUNT_CACHE_TTL, n)
+        if len(_count_cache) > 5000:
+            for k in [k for k, v in _count_cache.items() if v[0] <= now]:
+                _count_cache.pop(k, None)
+    return out
+
+
 def questions_of(row: Dict) -> List[Dict]:
     qs = (row.get("quiz_data") or {}).get("questions") or []
     return qs if isinstance(qs, list) else []
@@ -229,6 +252,12 @@ def build_router(verify_init_data: Callable[[str], Optional[dict]], allow_unveri
                           .select("id,title,total_questions,part_ids,created_at")
                           .eq("user_id", uid).order("created_at", desc=True).limit(LIBRARY_LIMIT).execute())
         tests = lib.data or []
+        try:
+            counts = await playable_counts([t["quiz_id"] for t in tests])
+            for t in tests:
+                t["total"] = counts.get(t["quiz_id"], t["total"])
+        except Exception as e:                    # the stored count is a fine fallback
+            logger.warning(f"[LIBRARY] playable counts failed: {e}")
         cont = next((t for t in tests if t["answered"] and not t["finished_at"]
                      and t["answered"] < t["total"]), None)
         return {

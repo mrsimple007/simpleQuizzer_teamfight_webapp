@@ -40,6 +40,17 @@ async def serve_index():
 async def serve_index_html():
     return FileResponse("index.html")
 
+# Mini App (library, player, create): a built React app in app_dist/ (source in web/).
+APP_DIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app_dist")
+if os.path.isdir(APP_DIST):
+    app.mount("/app/assets", StaticFiles(directory=os.path.join(APP_DIST, "assets")), name="app-assets")
+
+@app.get("/app")
+@app.get("/app/")
+async def serve_mini_app():
+    # Always the newest index.html: it names the hashed asset files of the current build.
+    return FileResponse(os.path.join(APP_DIST, "index.html"), headers={"Cache-Control": "no-cache"})
+
 # ==================== AUTH CONFIG ====================
 # Env TELEGRAM_BOT_TOKENS: comma-separated tokens of every bot that opens this Mini App.
 # They are used only to check Telegram's initData signature, never logged or sent anywhere.
@@ -115,6 +126,10 @@ def identify(data: dict) -> Optional[dict]:
         "first_name": str(user.get("first_name") or "Player")[:64],
         "username": str(user.get("username") or "")[:64],
     }
+
+# ==================== LIBRARY API (Mini App) ====================
+from library_api import build_router  # noqa: E402  (needs verify_init_data defined above)
+app.include_router(build_router(verify_init_data, ALLOW_UNVERIFIED))
 
 # ==================== TEAM TEMPLATES ===================
 TEAM_TEMPLATES = [

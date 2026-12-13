@@ -195,6 +195,19 @@ class NewQuizBody(BaseModel):
     quiz_time: int = Field(default=30, ge=10, le=300)
 
 
+class SplitConfirmBody(BaseModel):
+    batch_size: int
+    quiz_time: int = 30
+    title: str = Field(min_length=1, max_length=300)
+    randomize: str = "sequential"
+
+
+class AiFromFileBody(BaseModel):
+    questions: int = 10
+    lang: str = "auto"
+    quiz_time: int = 30
+
+
 class TopicJobBody(BaseModel):
     topic: str = Field(min_length=1, max_length=3000)
     questions: int
@@ -603,6 +616,79 @@ def build_router(current_user: Callable) -> APIRouter:
                                     "quiz_lang": lang, "quiz_time": quiz_time})
         return {"job_id": job_id}
 
+    # ── "Fayldan quiz" = the chat's "📂 Fayldan quiz tuzish" (split into parts) ───────────
+
+    SPLIT_MAX_BYTES = 20 * 1024 * 1024        # the chat's split limit (Telegram's download cap)
+    RANDOMIZE = {"overall", "sequential", "questions_only", "answers_only", "each_start"}
+    TIMES = {15, 30, 45, 60, 90, 120}
+
+    async def _own_job(job_id: str, uid: int) -> Dict:
+        try:
+            uuid.UUID(job_id)
+        except ValueError:
+            raise HTTPException(404, "Not found")
+        r = await _run(lambda: _sb().table("webapp_jobs_simplequiz").select("*")
+                       .eq("id", job_id).eq("user_id", uid).limit(1).execute())
+        if not r.data:
+            raise HTTPException(404, "Not found")
+        return r.data[0]
+
+    @router.post("/split/file")
+    async def split_file(file: UploadFile = File(...), user: Dict = Depends(current_user)):
+        name = (file.filename or "file").strip()[-120:]
+        ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+        if ext not in UPLOAD_EXTS:
+            raise HTTPException(415, "Unsupported file type")
+        await _account(user["id"])                                    # 409 if not registered
+        active = await _run(lambda: _sb().table("webapp_jobs_simplequiz").select("id", count="exact")
+                            .eq("user_id", user["id"]).in_("status", ["queued", "processing"]).execute())
+        if (active.count or 0) >= MAX_ACTIVE_JOBS:
+            raise HTTPException(429, "Too many quizzes in progress")
+        data = await file.read(SPLIT_MAX_BYTES + 1)
+        if len(data) > SPLIT_MAX_BYTES:
+            raise HTTPException(413, "File is too large")
+        if not data:
+            raise HTTPException(400, "Empty file")
+        file_id = await _send_to_chat(user, name, data, file.content_type)
+        job_id = await _insert_job({"user_id": user["id"], "kind": "split", "stage": "parse",
+                                    "tg_file_id": file_id, "file_name": name})
+        return {"job_id": job_id}
+
+    @router.post("/split/{job_id}/confirm")
+    async def split_confirm(job_id: str, body: SplitConfirmBody, user: Dict = Depends(current_user)):
+        job = await _own_job(job_id, user["id"])
+        res = job.get("result") or {}
+        if job["kind"] != "split" or job["status"] != "parsed" or not res.get("total"):
+            raise HTTPException(409, "Not ready")
+        if body.batch_size not in {x["size"] for x in res.get("sizes") or []}:
+            raise HTTPException(400, "Unsupported part size")
+        if body.quiz_time not in TIMES or body.randomize not in RANDOMIZE:
+            raise HTTPException(400, "Unsupported option")
+        title = " ".join(body.title.split())
+        if len(title) < 3:
+            raise HTTPException(400, "Title is too short")
+        row = await _account(user["id"])
+        if int(row.get("balance") or 0) < int(res.get("price_uzs") or 0) * 100:
+            raise HTTPException(402, "insufficient_balance")
+        await _run(lambda: _sb().table("webapp_jobs_simplequiz").update({
+            "stage": "build", "status": "queued", "error": None,
+            "options": {"batch_size": body.batch_size, "quiz_time": body.quiz_time,
+                        "title": title[:200], "randomize": body.randomize},
+        }).eq("id", job_id).eq("status", "parsed").execute())
+        return {"job_id": job_id}
+
+    @router.post("/split/{job_id}/ai")
+    async def split_to_ai(job_id: str, body: AiFromFileBody, user: Dict = Depends(current_user)):
+        """No ready questions in the file: make an AI quiz from its text instead (the chat's tip)."""
+        job = await _own_job(job_id, user["id"])
+        if job["kind"] != "split" or job["status"] != "failed" or job.get("error") != "no_questions":
+            raise HTTPException(409, "Not available")
+        await _check_new_job(user["id"], body.questions, body.lang, body.quiz_time)
+        new_id = await _insert_job({"user_id": user["id"], "kind": "file", "tg_file_id": job["tg_file_id"],
+                                    "file_name": job.get("file_name"), "num_questions": body.questions,
+                                    "quiz_lang": body.lang, "quiz_time": body.quiz_time})
+        return {"job_id": new_id}
+
     @router.get("/create/jobs/{job_id}")
     async def create_job(job_id: str, user: Dict = Depends(current_user)):
         try:
@@ -610,7 +696,7 @@ def build_router(current_user: Callable) -> APIRouter:
         except ValueError:
             raise HTTPException(404, "Not found")
         r = await _run(lambda: _sb().table("webapp_jobs_simplequiz")
-                       .select("status,error,quiz_id,kind,num_questions,created_at")
+                       .select("status,error,quiz_id,kind,stage,num_questions,result,created_at")
                        .eq("id", job_id).eq("user_id", user["id"]).limit(1).execute())
         if not r.data:
             raise HTTPException(404, "Not found")

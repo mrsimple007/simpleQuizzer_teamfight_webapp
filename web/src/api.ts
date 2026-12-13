@@ -29,7 +29,15 @@ export type CreateOptions = {
   price_small_uzs: number; price_large_uzs: number; price_small_max: number;
   max_upload_mb: number; exts: string[];
 };
-export type Job = { status: "queued" | "processing" | "done" | "failed"; error: string | null; quiz_id: string | null };
+export type SplitResult = {
+  total: number; price_uzs: number; format: string | null; guessed: boolean; no_answer: number; atlas: boolean;
+  sizes: { size: number; parts: number }[];
+  collection_id?: string | null; parts?: { quiz_id: string; size: number }[];
+};
+export type Job = {
+  status: "queued" | "processing" | "parsed" | "done" | "failed"; error: string | null; quiz_id: string | null;
+  kind?: string; stage?: string; result?: SplitResult | null;
+};
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -86,22 +94,24 @@ export const api = {
   createTopic: (body: { topic: string; questions: number; lang: string; quiz_time: number }) =>
     call<{ job_id: string }>("POST", "/create/topic", body),
   job: (id: string) => call<Job>("GET", `/create/jobs/${encodeURIComponent(id)}`),
+  splitConfirm: (id: string, body: { batch_size: number; quiz_time: number; title: string; randomize: string }) =>
+    call<{ job_id: string }>("POST", `/split/${encodeURIComponent(id)}/confirm`, body),
+  splitToAi: (id: string, body: { questions: number; lang: string; quiz_time: number }) =>
+    call<{ job_id: string }>("POST", `/split/${encodeURIComponent(id)}/ai`, body),
   battle: (quiz_id: string) => call<{ room_id: string }>("POST", "/battle", { quiz_id }),
   createQuiz: (body: { title: string; quiz_time: number; questions: { question: string; options: string[]; correct: number }[] }) =>
     call<{ id: string; questions: number }>("POST", "/quizzes", body),
 };
 
 /** multipart upload with progress (fetch has no upload progress). */
-export function uploadForQuiz(file: File, fields: { questions: number; lang: string; quiz_time: number },
-                              onProgress: (fraction: number) => void): Promise<{ job_id: string }> {
+export function uploadForQuiz(file: File, fields: Record<string, string | number>,
+                              onProgress: (fraction: number) => void, path = "/create/file"): Promise<{ job_id: string }> {
   return new Promise((resolve, reject) => {
     const form = new FormData();
     form.append("file", file);
-    form.append("questions", String(fields.questions));
-    form.append("lang", fields.lang);
-    form.append("quiz_time", String(fields.quiz_time));
+    for (const [k, v] of Object.entries(fields)) form.append(k, String(v));
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/create/file");
+    xhr.open("POST", "/api" + path);
     const auth = authHeader();
     if (auth) xhr.setRequestHeader("Authorization", auth);
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };

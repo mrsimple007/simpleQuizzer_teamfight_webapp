@@ -163,3 +163,12 @@ a { color: inherit; text-decoration: none; }
 .steps li[data-state="done"] .dot { border-color: transparent; background: var(--ok-bg); color: var(--ok); }
 .steps li[data-state="now"] .dot { border-color: transparent; }
 .steps .dot .spinner { width: 18px; height: 18px; }
+.seg.wide { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.seg.wide button { font-family: inherit; font-size: 14px; }
+.steps-ok { width: 24px; height: 24px; flex-shrink: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--ok-bg); color: var(--ok); }
+.radio-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; }
+.radio-list button { display: flex; align-items: center; gap: 12px; padding: 12px 16px; text-align: left; color: var(--text); background: var(--surf); transition: background-color 120ms var(--ease); }
+.radio-list button + button { border-top: 1px solid var(--line); }
+.radio-list button:hover { background: var(--surf2); }
+.radio-dot { width: 18px; height: 18px; flex-shrink: 0; border-radius: 50%; border: 1.5px solid var(--line2); transition: border-color 120ms var(--ease); }
+.radio-list button[aria-checked="true"] .radio-dot { border: 5px solid var(--accent); }

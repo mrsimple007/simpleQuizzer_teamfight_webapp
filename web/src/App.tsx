@@ -10,6 +10,7 @@ import Player from "./screens/Player";
 import Result from "./screens/Result";
 import Editor from "./screens/Editor";
 import NewQuiz from "./screens/NewQuiz";
+import SplitQuiz from "./screens/SplitQuiz";
 import BattlePick from "./screens/BattlePick";
 
 /** q_<quiz id>, mistakes or create: from a t.me/<bot>/<app>?startapp=… link, or from
@@ -66,6 +67,7 @@ export default function App() {
   if (route.name === "mistakes") return <><Player key={"m" + (route.quizId || "")} review quizId={route.quizId} /><ToastHost /></>;
   if (route.name === "result") return <><Result /><ToastHost /></>;
   if (route.name === "editor") return <><Editor /><ToastHost /></>;
+  if (route.name === "new" && route.kind === "file") return <><SplitQuiz /><ToastHost /></>;
   if (route.name === "new") return <><NewQuiz key={route.kind} kind={route.kind} /><ToastHost /></>;
   if (route.name === "battle") return <><BattlePick me={me} /><ToastHost /></>;
 

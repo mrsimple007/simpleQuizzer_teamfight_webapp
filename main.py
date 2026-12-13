@@ -96,12 +96,15 @@ def verify_init_data(init_data: str) -> Optional[dict]:
             valid = True
             break
     if not valid:
+        logger.warning(f"[AUTH] initData hash matches none of {len(SIGNER_LIST)} configured bot token(s); "
+                       "add the opening bot's token to TELEGRAM_BOT_TOKENS")
         return None
     try:
         auth_date = int(pairs.get("auth_date", "0"))
     except ValueError:
         return None
     if time.time() - auth_date > INIT_DATA_MAX_AGE:
+        logger.warning("[AUTH] initData expired (older than INIT_DATA_MAX_AGE)")
         return None
     try:
         user = json.loads(pairs.get("user", ""))

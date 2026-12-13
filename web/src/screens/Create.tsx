@@ -1,20 +1,11 @@
 import type { CSSProperties } from "react";
 import { t, money } from "../i18n";
 import { go } from "../router";
-import { openTelegram, tg } from "../tg";
+import { openTelegram } from "../tg";
 import { Icon } from "../ui";
 
-const QUIZ_BOT = "https://t.me/Simplequizzer_bot";
 const SLIDES_BOT = "https://t.me/Simplepresentation_maker_bot";
 const PRICE_FROM = 3000;   // get_quiz_price in the bot: 3 000 so'm for 1–20 questions
-
-/** Hand off to the bot chat with ?start=mk_<kind>: Telegram sends "/start mk_<kind>" and the
- *  bot answers with the next step (what to send, or which quiz to share). Since Bot API 7.0
- *  openTelegramLink keeps the app open, so close it too. */
-function toBotChat(kind: "file" | "topic" | "group") {
-  openTelegram(`${QUIZ_BOT}?start=mk_${kind}`);
-  if (tg?.initData) setTimeout(() => tg?.close(), 300);
-}
 
 export default function Create() {
   return (
@@ -29,15 +20,15 @@ export default function Create() {
           <h2 style={{ fontSize: 18, fontWeight: 500 }}>{t("fromFile")}</h2>
           <p className="dim" style={{ fontSize: 14 }}>{t("fromFileText")}</p>
         </div>
-        <button className="btn btn-primary btn-lg btn-block" onClick={() => toBotChat("file")}><Icon name="upload" />{t("sendFile")}</button>
+        <button className="btn btn-primary btn-lg btn-block" onClick={() => go({ name: "new", kind: "file" })}><Icon name="upload" />{t("sendFile")}</button>
       </section>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 }}>
-        <Tile icon="chat" title={t("byTopic")} text={t("byTopicText")} onClick={() => toBotChat("topic")} />
+        <Tile icon="chat" title={t("byTopic")} text={t("byTopicText")} onClick={() => go({ name: "new", kind: "topic" })} />
         <Tile icon="pen" title={t("manual")} text={t("manualText")} onClick={() => go({ name: "editor" })} />
       </div>
 
-      <button className="row-link" style={{ padding: 16, borderRadius: 16 }} onClick={() => toBotChat("group")}>
+      <button className="row-link" style={{ padding: 16, borderRadius: 16 }} onClick={() => go({ name: "battle" })}>
         <span className="dim"><Icon name="users" size={20} /></span>
         <span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2 }}>
           <span style={{ fontWeight: 500 }}>{t("groupTest")}</span>

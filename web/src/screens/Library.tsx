@@ -9,9 +9,11 @@ type Tab = "tests" | "cols" | "miss";
 export default function Library({ me }: { me: Me }) {
   const [lib, setLib] = useState<Lib | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("tests");
+  const [tab, setTab] = useState<Tab | null>(null);   // null: To'plamlar if there are any
   const [q, setQ] = useState("");
   const [openCol, setOpenCol] = useState<string | null>(null);
+
+  const activeTab: Tab = tab ?? (lib && lib.collections.length ? "cols" : "tests");
 
   const load = () => {
     setErr(null);
@@ -59,8 +61,8 @@ export default function Library({ me }: { me: Me }) {
       {lib && (
         <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           <div className="tabs" role="tablist">
-            {([["tests", t("tests"), lib.tests.length], ["cols", t("collections"), lib.collections.length], ["miss", t("mistakes"), lib.mistakes_total]] as const).map(([id, label, n]) => (
-              <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+            {([["cols", t("collections"), lib.collections.length], ["tests", t("tests"), lib.tests.length], ["miss", t("mistakes"), lib.mistakes_total]] as const).map(([id, label, n]) => (
+              <button key={id} role="tab" aria-selected={activeTab === id} onClick={() => setTab(id)}>
                 {label}<span className="num">{n}</span>
               </button>
             ))}
@@ -75,8 +77,8 @@ export default function Library({ me }: { me: Me }) {
           )}
 
           <div style={{ display: "flex", flexDirection: "column" }}>
-            {tab === "tests" && (tests.length ? tests.map((x) => <TestRow key={x.quiz_id} test={x} />) : <Empty searching={!!needle} />)}
-            {tab === "cols" && (cols.length ? cols.map((c) => (
+            {activeTab === "tests" && (tests.length ? tests.map((x) => <TestRow key={x.quiz_id} test={x} />) : <Empty searching={!!needle} />)}
+            {activeTab === "cols" && (cols.length ? cols.map((c) => (
               <div key={c.id}>
                 <button className="list-row" aria-expanded={openCol === c.id} onClick={() => setOpenCol(openCol === c.id ? null : c.id)}>
                   <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
@@ -94,7 +96,7 @@ export default function Library({ me }: { me: Me }) {
                 )}
               </div>
             )) : <Empty searching={!!needle} />)}
-            {tab === "miss" && (miss.length ? miss.map((x) => (
+            {activeTab === "miss" && (miss.length ? miss.map((x) => (
               <button key={x.quiz_id} className="list-row" onClick={() => go({ name: "mistakes", quizId: x.quiz_id })}>
                 <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
                   <span className="ellipsis" style={{ fontWeight: 500 }}>{x.title}</span>

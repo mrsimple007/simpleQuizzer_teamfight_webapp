@@ -4,3 +4,5 @@ websockets
 httptools
 uvloop
 supabase
+python-multipart
+httpx

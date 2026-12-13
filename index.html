@@ -659,6 +659,10 @@ async function init(){
     if(tg?.initDataUnsafe?.user){
         const u = tg.initDataUnsafe.user;
         S.userId = u.id; S.firstName = u.first_name; S.username = u.username||"";
+    } else if(p.get("t")){
+        // From the Mini App opened by the bot's keyboard button: the signed token carries the id.
+        S.userId = parseInt(p.get("t").split(".")[0], 10) || 0;
+        S.firstName = p.get("name") || "Player"; S.username = "";
     } else {
         // Opened outside Telegram: the server rejects this unless ALLOW_UNVERIFIED_INIT_DATA=1 (local dev).
         S.userId = Math.floor(Math.random()*1e6);
@@ -695,6 +699,9 @@ function connectWS(){
     S.ws.onopen    = () => send({
         type: "auth",
         init_data: tg?.initData || "",
+        // opened via the Mini App from the bot's keyboard button: no initData, a signed token
+        app_token: new URLSearchParams(location.search).get("t") || "",
+        app_name: new URLSearchParams(location.search).get("name") || "",
         dev_user: {id: S.userId, first_name: S.firstName, username: S.username},
     });
     S.ws.onmessage = e => handleMsg(JSON.parse(e.data));

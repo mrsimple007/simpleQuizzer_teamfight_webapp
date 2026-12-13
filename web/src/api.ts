@@ -23,14 +23,27 @@ export type Quiz = {
 export type Reveal = { is_correct: boolean; correct: number[]; explanation: string | null; counted?: boolean };
 export type FinishResult = { correct: number; wrong: number; skipped?: number; total: number; saved: boolean };
 
+export type CreateOptions = {
+  balance_uzs: number; premium: boolean; free_now: boolean; intro_left: number; daily_left: number;
+  counts: number[]; default_questions: number; default_time: number; language: string;
+  price_small_uzs: number; price_large_uzs: number; price_small_max: number;
+  max_upload_mb: number; exts: string[];
+};
+export type Job = { status: "queued" | "processing" | "done" | "failed"; error: string | null; quiz_id: string | null };
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
     super(message);
   }
 }
 
+/** The bot's "Ilovada ochish" keyboard button opens /app/?t=<signed token>: keyboard-button
+ *  Mini Apps may get no initData. Kept for the session, the hash routes drop nothing. */
+export const appToken = new URLSearchParams(location.search).get("t") || "";
+
 function authHeader(): string {
   if (tg?.initData) return "tma " + tg.initData;
+  if (appToken) return "tok " + appToken;
   // Local development only (server must run with ALLOW_UNVERIFIED_INIT_DATA=1): /app/?dev=123
   const dev = new URLSearchParams(location.search).get("dev");
   return dev ? "dev " + dev : "";
@@ -69,6 +82,36 @@ export const api = {
   reset: (id: string, shuffle: boolean) => call<{ ok: true }>("POST", `/quiz/${encodeURIComponent(id)}/reset`, { shuffle }),
   mistakes: (quizId?: string) => call<{ items: Question[] }>("GET", "/mistakes" + (quizId ? `?quiz_id=${encodeURIComponent(quizId)}` : "")),
   mistakeAnswer: (quiz_id: string, q_key: string, choice: number[]) => call<Reveal>("POST", "/mistakes/answer", { quiz_id, q_key, choice }),
+  createOptions: () => call<CreateOptions>("GET", "/create/options"),
+  createTopic: (body: { topic: string; questions: number; lang: string; quiz_time: number }) =>
+    call<{ job_id: string }>("POST", "/create/topic", body),
+  job: (id: string) => call<Job>("GET", `/create/jobs/${encodeURIComponent(id)}`),
+  battle: (quiz_id: string) => call<{ room_id: string }>("POST", "/battle", { quiz_id }),
   createQuiz: (body: { title: string; quiz_time: number; questions: { question: string; options: string[]; correct: number }[] }) =>
     call<{ id: string; questions: number }>("POST", "/quizzes", body),
 };
+
+/** multipart upload with progress (fetch has no upload progress). */
+export function uploadForQuiz(file: File, fields: { questions: number; lang: string; quiz_time: number },
+                              onProgress: (fraction: number) => void): Promise<{ job_id: string }> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("questions", String(fields.questions));
+    form.append("lang", fields.lang);
+    form.append("quiz_time", String(fields.quiz_time));
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/create/file");
+    const auth = authHeader();
+    if (auth) xhr.setRequestHeader("Authorization", auth);
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    xhr.onerror = () => reject(new ApiError(0, "offline"));
+    xhr.onload = () => {
+      let body: { job_id?: string; detail?: unknown } = {};
+      try { body = JSON.parse(xhr.responseText); } catch { /* not json */ }
+      if (xhr.status >= 200 && xhr.status < 300 && body.job_id) resolve({ job_id: body.job_id });
+      else reject(new ApiError(xhr.status, typeof body.detail === "string" ? body.detail : xhr.statusText));
+    };
+    xhr.send(form);
+  });
+}

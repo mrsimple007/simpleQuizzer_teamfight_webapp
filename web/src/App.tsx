@@ -9,6 +9,8 @@ import Create from "./screens/Create";
 import Player from "./screens/Player";
 import Result from "./screens/Result";
 import Editor from "./screens/Editor";
+import NewQuiz from "./screens/NewQuiz";
+import BattlePick from "./screens/BattlePick";
 
 /** q_<quiz id>, mistakes or create: from a t.me/<bot>/<app>?startapp=… link, or from
  *  /app/?s=… on the bot's web_app buttons (Telegram puts its own launch data in the hash,
@@ -18,6 +20,8 @@ function routeFromStartParam(): Route | null {
   if (p.startsWith("q_")) return { name: "quiz", id: p.slice(2) };
   if (p === "mistakes") return { name: "mistakes" };
   if (p === "create") return { name: "create" };
+  if (p === "new_file") return { name: "new", kind: "file" };
+  if (p === "new_topic") return { name: "new", kind: "topic" };
   return null;
 }
 
@@ -62,6 +66,8 @@ export default function App() {
   if (route.name === "mistakes") return <><Player key={"m" + (route.quizId || "")} review quizId={route.quizId} /><ToastHost /></>;
   if (route.name === "result") return <><Result /><ToastHost /></>;
   if (route.name === "editor") return <><Editor /><ToastHost /></>;
+  if (route.name === "new") return <><NewQuiz key={route.kind} kind={route.kind} /><ToastHost /></>;
+  if (route.name === "battle") return <><BattlePick me={me} /><ToastHost /></>;
 
   const tab = route.name;
   return (

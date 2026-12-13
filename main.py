@@ -1,4 +1,4 @@
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Header, HTTPException
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Header, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -89,11 +89,13 @@ def verify_init_data(init_data: str) -> Optional[dict]:
         return None
     check_string = "\n".join(f"{k}={pairs[k]}" for k in sorted(pairs))
     valid = False
+    signer = ""
     for bot_tok in SIGNER_LIST:
         derived = hmac.new(b"WebAppData", bot_tok.encode(), hashlib.sha256).digest()
         expected = hmac.new(derived, check_string.encode(), hashlib.sha256).hexdigest()
         if hmac.compare_digest(expected, received_hash):
             valid = True
+            signer = bot_tok
             break
     if not valid:
         logger.warning(f"[AUTH] initData hash matches none of {len(SIGNER_LIST)} configured bot token(s); "
@@ -112,12 +114,20 @@ def verify_init_data(init_data: str) -> Optional[dict]:
         return None
     if not isinstance(user, dict) or not isinstance(user.get("id"), int):
         return None
+    user["_bot_token"] = signer      # server-side only: the Mini App sends uploads with this bot
     return user
 
 
 def identify(data: dict) -> Optional[dict]:
     """Return {'id','first_name','username'} for an auth message, or None."""
     user = verify_init_data(data.get("init_data") or "")
+    if user is None and data.get("app_token"):
+        # Opened from the bot's reply-keyboard button: no initData, a signed token instead
+        # (library_api.verify_app_token). The name is the one the app passed along.
+        from library_api import verify_app_token
+        user = verify_app_token(str(data["app_token"]), SIGNER_LIST)
+        if user is not None:
+            user["first_name"] = str(data.get("app_name") or "")[:64]
     if user is None and ALLOW_UNVERIFIED:
         dev = data.get("dev_user") or {}
         if isinstance(dev, dict) and isinstance(dev.get("id"), int):
@@ -131,8 +141,9 @@ def identify(data: dict) -> Optional[dict]:
     }
 
 # ==================== LIBRARY API (Mini App) ====================
-from library_api import build_router  # noqa: E402  (needs verify_init_data defined above)
-app.include_router(build_router(verify_init_data, ALLOW_UNVERIFIED))
+import library_api  # noqa: E402  (needs verify_init_data defined above)
+api_user = library_api.make_auth(verify_init_data, SIGNER_LIST, ALLOW_UNVERIFIED)
+app.include_router(library_api.build_router(api_user))
 
 # ==================== TEAM TEMPLATES ===================
 TEAM_TEMPLATES = [
@@ -345,6 +356,30 @@ async def create_room(request: CreateRoomRequest,
     save_rooms_to_disk()
 
     return {"room_id": room_id, "web_app_url": f"{PUBLIC_URL}?room={room_id}"}
+
+
+class AppBattleRequest(BaseModel):
+    quiz_id: str
+
+
+@app.post("/api/battle")
+async def create_battle_from_app(body: AppBattleRequest, user: dict = Depends(api_user)):
+    """Mini App "Guruh testi": a room for one of the user's quizzes, created by that user."""
+    row = await library_api.load_quiz(body.quiz_id)
+    questions = [q for q in library_api.questions_of(row) if library_api.playable(q)][:MAX_QUESTIONS]
+    if not questions:
+        raise HTTPException(status_code=400, detail="This quiz has no playable questions")
+    if len(rooms) >= MAX_ROOMS:
+        raise HTTPException(status_code=503, detail="Too many active rooms")
+    quiz_data = dict(row.get("quiz_data") or {})
+    quiz_data.update(questions=questions, title=library_api.title_of(row),
+                     quiz_time=int(row.get("quiz_time") or quiz_data.get("quiz_time") or 30))
+    room_id = str(uuid.uuid4())[:8]
+    room = Room(room_id=room_id, quiz_id=body.quiz_id, quiz_data=quiz_data, creator_id=int(user["id"]))
+    room.add_default_teams()
+    rooms[room_id] = room
+    save_rooms_to_disk()
+    return {"room_id": room_id}
 
 
 @app.get("/api/room/{room_id}")

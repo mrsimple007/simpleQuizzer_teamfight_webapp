@@ -8,6 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js" defer></script>
     <style>
 *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
 :root {
@@ -79,6 +80,19 @@ button{font-family:inherit;color:inherit}
 .keys{display:flex;gap:4px}
 .key{min-width:28px;height:32px;padding:0 4px;display:flex;align-items:center;justify-content:center;background:var(--surf2);border:1px solid var(--line2);border-bottom-width:2px;border-radius:var(--r-tag);font-family:var(--mono);font-size:15px;font-weight:500;color:var(--text)}
 .sec-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+/* invite */
+.invite{display:flex;flex-direction:column;gap:16px;padding:16px;background:var(--surf);border:1px solid var(--line);border-radius:var(--r-card)}
+.invite-top{display:flex;gap:16px;align-items:center}
+.qr{width:112px;height:112px;flex-shrink:0;padding:8px;background:#fff;border-radius:12px;display:flex;align-items:center;justify-content:center}
+.qr svg{width:100%;height:100%;display:block}
+.qr:empty{background:var(--surf2)}
+.invite-text{display:flex;flex-direction:column;gap:4px;min-width:0}
+.invite-text h2{font-size:16px;font-weight:500}
+.invite-text p{font-size:13px;color:var(--text2);line-height:1.4}
+.invite-steps{list-style:none;display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--text2)}
+.invite-steps li{display:flex;gap:10px;align-items:flex-start}
+.invite-steps .n{width:18px;height:18px;flex-shrink:0;border-radius:50%;border:1px solid var(--line2);display:inline-flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:10px;color:var(--text);margin-top:1px}
+.invite-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .sec-title{font-size:17px;font-weight:500}
 .count{font-size:13px;color:var(--text3)}
 
@@ -234,6 +248,8 @@ button{font-family:inherit;color:inherit}
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="i-bib" viewBox="0 0 24 24"><path d="M7 2.5h3a2 2 0 0 0 4 0h3l1.2 5.2-1.7 1.2V21.5h-11V8.9L4.8 7.7z"/></symbol>
     <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m16 6-4-4-4 4"/><path d="M12 2v13"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/></symbol>
     <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z"/><path d="M14 2v5h6"/><path d="M12 18v-6M9 15l3 3 3-3"/></symbol>
@@ -269,6 +285,24 @@ button{font-family:inherit;color:inherit}
                 <span class="keys" id="room-code"></span>
             </div>
         </div>
+        <section class="invite" id="invite" style="display:none">
+            <div class="invite-top">
+                <div class="qr" id="qr" aria-label="QR"></div>
+                <div class="invite-text">
+                    <h2 data-i18n="inviteTitle">Invite players</h2>
+                    <p data-i18n="inviteText">Friends scan the code or open the link, the bot sends them into this room</p>
+                </div>
+            </div>
+            <ol class="invite-steps">
+                <li><span class="n">1</span><span data-i18n="inviteStep1">Share the link or show the QR code</span></li>
+                <li><span class="n">2</span><span data-i18n="inviteStep2">Everyone picks a team</span></li>
+                <li><span class="n">3</span><span data-i18n="inviteStep3">The host starts once 2 or more players are in</span></li>
+            </ol>
+            <div class="invite-btns">
+                <button class="btn btn-primary" onclick="shareInvite()"><svg class="ico"><use href="#i-share"/></svg><span data-i18n="share">Share</span></button>
+                <button class="btn btn-secondary" onclick="copyInvite()"><svg class="ico"><use href="#i-copy"/></svg><span data-i18n="copyLink">Copy link</span></button>
+            </div>
+        </section>
         <div id="area-sel">
             <div class="sec-head">
                 <span class="sec-title" data-i18n="pickTeam">Pick your team</span>
@@ -411,6 +445,16 @@ const I18N = {
         not_authenticated: "Open this room from the bot in Telegram",
         authFailed: "Couldn't verify your Telegram account. Open the room again from the bot.",
         waitingMin: "Waiting for players · {n} of 2",
+        inviteTitle: "Invite players",
+        inviteText: "Friends scan the code or open the link, and the bot sends them into this room",
+        inviteStep1: "Share the link or show the QR code",
+        inviteStep2: "Everyone picks a team",
+        inviteStep3: "The host starts once 2 or more players are in",
+        share: "Share",
+        copyLink: "Copy link",
+        copied: "Link copied",
+        shareText: "Join my quiz battle: {title}",
+        leaveConfirm: "Leave the battle?",
         getReady: "Get ready",
         go: "Go",
         stats: "Stats",
@@ -474,6 +518,16 @@ const I18N = {
         not_authenticated: "Откройте комнату из бота в Telegram",
         authFailed: "Не удалось проверить аккаунт Telegram. Откройте комнату заново из бота.",
         waitingMin: "Ждём игроков · {n} из 2",
+        inviteTitle: "Пригласите игроков",
+        inviteText: "Друзья сканируют код или открывают ссылку, и бот приводит их в эту комнату",
+        inviteStep1: "Отправьте ссылку или покажите QR-код",
+        inviteStep2: "Каждый выбирает команду",
+        inviteStep3: "Создатель начинает, когда игроков 2 или больше",
+        share: "Поделиться",
+        copyLink: "Копировать",
+        copied: "Ссылка скопирована",
+        shareText: "Присоединяйся к битве: {title}",
+        leaveConfirm: "Выйти из битвы?",
         getReady: "Приготовьтесь",
         go: "Старт",
         stats: "Статистика",
@@ -537,6 +591,16 @@ const I18N = {
         not_authenticated: "Xonani Telegramdagi bot orqali oching",
         authFailed: "Telegram akkauntingizni tekshirib bo'lmadi. Xonani bot orqali qayta oching.",
         waitingMin: "O'yinchilar kutilmoqda · {n} / 2",
+        inviteTitle: "O'yinchilarni taklif qiling",
+        inviteText: "Do'stlar QR kodni skanerlaydi yoki havolani ochadi, bot ularni shu xonaga olib kiradi",
+        inviteStep1: "Havolani yuboring yoki QR kodni ko'rsating",
+        inviteStep2: "Har kim jamoa tanlaydi",
+        inviteStep3: "Kamida 2 o'yinchi bo'lganda xona egasi boshlaydi",
+        share: "Ulashish",
+        copyLink: "Nusxalash",
+        copied: "Havola nusxalandi",
+        shareText: "Quiz jangiga qo'shiling: {title}",
+        leaveConfirm: "Jangdan chiqasizmi?",
         getReady: "Tayyor bo'ling",
         go: "Boshladik",
         stats: "Statistika",
@@ -678,6 +742,8 @@ async function init(){
         document.getElementById("quiz-title").textContent = d.quiz_title || "Quiz battle";
         renderRoomCode(S.roomId);
         document.getElementById("q-count").textContent = d.total_questions || "—";
+        S.quizTitle = d.quiz_title || "";
+        if(d.quiz_id) setupInvite(d.quiz_id);
 
         if(d.state === "finished"){
             showErr(t("roomFinished"), true);
@@ -1629,6 +1695,65 @@ function openStats(){
     openM("modal-stats");
     setTimeout(() => { body.scrollTop = 0; }, 100);
 }
+
+
+// ══════════════════════════════════════════
+//  INVITE: the bot's join_battle deep link, as a QR code, share and copy
+// ══════════════════════════════════════════
+function setupInvite(quizId){
+    S.inviteLink = `https://t.me/${BOT_USERNAME}?start=join_battle_${S.roomId}_${quizId}`;
+    el("invite").style.display = "";
+    const draw = () => {
+        if(typeof qrcode !== "function") return false;
+        const qr = qrcode(0, "M"); qr.addData(S.inviteLink); qr.make();
+        el("qr").innerHTML = qr.createSvgTag({cellSize: 4, margin: 0, scalable: true});
+        return true;
+    };
+    if(!draw()) window.addEventListener("load", draw, {once: true});
+}
+function shareInvite(){
+    if(!S.inviteLink) return;
+    const text = t("shareText", {title: S.quizTitle || ""});
+    const url = `https://t.me/share/url?url=${encodeURIComponent(S.inviteLink)}&text=${encodeURIComponent(text)}`;
+    try { tg?.HapticFeedback?.impactOccurred?.("light"); } catch(e) {}
+    if(tg?.openTelegramLink) tg.openTelegramLink(url);
+    else if(navigator.share) navigator.share({title: text, url: S.inviteLink}).catch(() => {});
+    else window.open(url, "_blank");
+}
+async function copyInvite(){
+    if(!S.inviteLink) return;
+    try { await navigator.clipboard.writeText(S.inviteLink); }
+    catch(e){
+        const ta = document.createElement("textarea");
+        ta.value = S.inviteLink; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy"); } catch(e2) {}
+        ta.remove();
+    }
+    try { tg?.HapticFeedback?.notificationOccurred?.("success"); } catch(e) {}
+    toast(t("copied"), "ok");
+}
+
+// ══════════════════════════════════════════
+//  BACK: opened from the Mini App (?from=app) → Telegram's back button returns to it
+// ══════════════════════════════════════════
+function leaveToApp(){
+    try { S.ws?.close(); } catch(e) {}
+    tg?.BackButton?.hide();
+    if(history.length > 1) history.back();
+    else location.replace("/app/");
+}
+function onTgBack(){
+    const playing = el("s-play")?.classList.contains("active") || el("s-cd")?.classList.contains("active");
+    if(playing && tg?.showConfirm) tg.showConfirm(t("leaveConfirm"), ok => { if(ok) leaveToApp(); });
+    else leaveToApp();
+}
+(function setupBack(){
+    const bb = tg?.BackButton;
+    if(!bb) return;
+    if(new URLSearchParams(location.search).get("from") === "app"){ bb.onClick(onTgBack); bb.show(); }
+    else bb.hide();
+})();
 
 function goBack(){
     if(tg?.close) tg.close();

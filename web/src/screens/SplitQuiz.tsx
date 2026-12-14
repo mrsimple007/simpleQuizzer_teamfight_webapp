@@ -226,9 +226,11 @@ export default function SplitQuiz() {
           <button className="dropzone" onClick={() => fileInput.current?.click()}>
             <span className="dim"><Icon name="upload" size={24} /></span>
             <span style={{ fontWeight: 500 }}>{t("pickFile")}</span>
-            <span className="label">{t("splitHint", { mb: MAX_MB })}</span>
+            <span className="label">{t("splitHint")}</span>
           </button>
         )}
+
+        {phase === "pick" && <PickGuide />}
 
         {phase === "noQuestions" && (
           <section className="card pad" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -317,5 +319,55 @@ export default function SplitQuiz() {
         </footer>
       )}
     </div>
+  );
+}
+
+/** What the empty pick screen explains: the three steps, file types and every way to mark the
+ *  right answer (same list as the chat's format guide in handlers/split_formats.py). */
+function PickGuide() {
+  const q = t("exQ"), r = t("exR"), w = t("exW");
+  const formats: { title: string; example?: string; text?: string }[] = [
+    { title: t("fmtMarker"), example: `1. ${q}\nA) ${w}\n*B) ${r}\nC) ${w}` },
+    { title: t("fmtAnswerLine"), example: `1. ${q}\nA) ${w}\nB) ${r}\nC) ${w}\n${t("exAns")}: B` },
+    { title: t("fmtKey"), example: `1. ${q}\nA) ${r}\nB) ${w}\n2. ${q} 2\nA) ${w}\nB) ${r}\n\n${t("exKey")}: 1-A, 2-B` },
+    { title: t("fmtHemis"), example: `${q}\n====\n#${r}\n====\n${w}\n====\n${w} 2\n++++` },
+    { title: t("fmtPlusMinus"), example: `? ${q}\n+ ${r}\n- ${w}\n- ${w} 2` },
+    { title: t("fmtStyled"), text: t("fmtStyledText") },
+    { title: t("fmtTable"), text: t("fmtTableText") },
+  ];
+  return (
+    <>
+      <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <h2 className="h2">{t("howTitle")}</h2>
+        <ol className="how">
+          {[t("how1"), t("how2"), t("how3")].map((s, i) => (
+            <li key={i}><span className="how-n">{i + 1}</span><span>{s}</span></li>
+          ))}
+        </ol>
+      </section>
+
+      <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
+          <h2 className="h2">{t("filesTitle")}</h2>
+          <span className="label">{t("filesLimit", { mb: MAX_MB })}</span>
+        </div>
+        <div className="ext-chips">
+          {EXTS.map((x) => <span key={x} className="ext-chip">.{x}</span>)}
+        </div>
+      </section>
+
+      <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <h2 className="h2">{t("formatsTitle")}</h2>
+        <div className="fmt-list">
+          {formats.map((f, i) => (
+            <details key={i} open={i === 0}>
+              <summary><span>{f.title}</span><Icon name="chevron" size={16} /></summary>
+              {f.example ? <pre>{f.example}</pre> : <p>{f.text}</p>}
+            </details>
+          ))}
+        </div>
+        <p className="label">{t("formatsNote")}</p>
+      </section>
+    </>
   );
 }

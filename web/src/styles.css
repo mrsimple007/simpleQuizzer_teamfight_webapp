@@ -172,3 +172,19 @@ a { color: inherit; text-decoration: none; }
 .radio-list button:hover { background: var(--surf2); }
 .radio-dot { width: 18px; height: 18px; flex-shrink: 0; border-radius: 50%; border: 1.5px solid var(--line2); transition: border-color 120ms var(--ease); }
 .radio-list button[aria-checked="true"] .radio-dot { border: 5px solid var(--accent); }
+
+/* file pick guide */
+.how { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.how li { display: flex; align-items: flex-start; gap: 12px; font-size: 14px; color: var(--text2); line-height: 20px; }
+.how-n { width: 20px; height: 20px; flex-shrink: 0; border-radius: 50%; border: 1px solid var(--line2); display: inline-flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 11px; color: var(--text); }
+.ext-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.ext-chip { height: 28px; padding: 0 10px; display: inline-flex; align-items: center; border-radius: 8px; border: 1px solid var(--line); background: var(--surf); font-family: var(--mono); font-size: 12px; color: var(--text2); }
+.fmt-list { border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; background: var(--surf); }
+.fmt-list details + details { border-top: 1px solid var(--line); }
+.fmt-list summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; font-size: 14px; cursor: pointer; transition: background-color 120ms var(--ease); }
+.fmt-list summary::-webkit-details-marker { display: none; }
+.fmt-list summary:hover { background: var(--surf2); }
+.fmt-list summary .ico { color: var(--text3); transition: transform 160ms var(--ease); }
+.fmt-list details[open] summary .ico { transform: rotate(90deg); }
+.fmt-list pre { margin: 0 16px 16px; padding: 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font-family: var(--mono); font-size: 12px; line-height: 18px; color: var(--text2); white-space: pre-wrap; }
+.fmt-list details p { margin: 0 16px 16px; font-size: 13px; color: var(--text2); }

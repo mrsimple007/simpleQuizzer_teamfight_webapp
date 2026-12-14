@@ -25,7 +25,7 @@ export default function BattlePick({ me }: { me: Me }) {
     setOpening(quizId);
     try {
       const { room_id } = await api.battle(quizId);
-      const q = new URLSearchParams({ room: room_id, bot: BOT_USERNAME });
+      const q = new URLSearchParams({ room: room_id, bot: BOT_USERNAME, from: "app" });
       if (appToken) {                        // no initData: the battle page signs in with the token
         q.set("t", appToken);
         q.set("name", me.first_name || "");

@@ -389,6 +389,7 @@ async def get_room(room_id: str):
     room = rooms[room_id]
     return {
         "room_id": room.room_id,
+        "quiz_id": room.quiz_id,
         "quiz_title": room.quiz_data.get("title", "Quiz"),
         "state": room.state,
         "teams": room.teams_as_dict(),

@@ -23,6 +23,11 @@ export type Quiz = {
 export type Reveal = { is_correct: boolean; correct: number[]; explanation: string | null; counted?: boolean };
 export type FinishResult = { correct: number; wrong: number; skipped?: number; total: number; saved: boolean };
 
+export type AvtTicket = { ticket: number; quiz_id: string; questions: number; pictures: number; status: "passed" | "failed" | null };
+export type Avtotest = {
+  lang: "uz" | "ru"; questions: number; exam_size: number; exam_max_mistakes: number; seconds: number; tickets: AvtTicket[];
+};
+
 export type CreateOptions = {
   balance_uzs: number; premium: boolean; free_now: boolean; intro_left: number; daily_left: number;
   counts: number[]; default_questions: number; default_time: number; language: string;
@@ -101,7 +106,21 @@ export const api = {
   battle: (quiz_id: string) => call<{ room_id: string }>("POST", "/battle", { quiz_id }),
   createQuiz: (body: { title: string; quiz_time: number; questions: { question: string; options: string[]; correct: number }[] }) =>
     call<{ id: string; questions: number }>("POST", "/quizzes", body),
+  avtotest: (lang: string) => call<Avtotest>("GET", `/avtotest?lang=${encodeURIComponent(lang)}`),
+  avtotestExam: (lang: string) => call<{ quiz_id: string }>("POST", "/avtotest/exam", { lang }),
 };
+
+/** A question's picture as an object URL (the endpoint needs the auth header, so no plain <img src>). */
+export async function imageUrl(path: string): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch("/api" + path, { headers: { Authorization: authHeader() } });
+  } catch {
+    throw new ApiError(0, "offline");
+  }
+  if (!res.ok) throw new ApiError(res.status, res.statusText);
+  return URL.createObjectURL(await res.blob());
+}
 
 /** multipart upload with progress (fetch has no upload progress). */
 export function uploadForQuiz(file: File, fields: Record<string, string | number>,

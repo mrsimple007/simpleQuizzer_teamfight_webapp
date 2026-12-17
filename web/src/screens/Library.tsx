@@ -50,6 +50,15 @@ export default function Library({ me }: { me: Me }) {
 
       {lib && lib.continue && <ContinueCard test={lib.continue} />}
 
+      <button className="row-link" onClick={() => go({ name: "avtotest", lang: me.language === "ru" ? "ru" : "uz" })}>
+        <span aria-hidden="true">🚗</span>
+        <span style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+          <span style={{ fontWeight: 500 }}>{t("avtotest")}</span>
+          <span className="label">{t("avtEntry")}</span>
+        </span>
+        <span className="muted"><Icon name="chevron" /></span>
+      </button>
+
       {lib && lib.mistakes_total > 0 && (
         <button className="row-link" onClick={() => go({ name: "mistakes" })}>
           <span className="dim"><Icon name="rotate" /></span>

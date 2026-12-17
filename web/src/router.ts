@@ -9,7 +9,8 @@ export type Route =
   | { name: "mistakes"; quizId?: string }
   | { name: "result" }
   | { name: "new"; kind: "file" | "topic" }
-  | { name: "battle" };
+  | { name: "battle" }
+  | { name: "avtotest"; lang: "uz" | "ru" };
 
 export function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
@@ -21,6 +22,7 @@ export function parse(hash: string): Route {
     case "result": return { name: "result" };
     case "new": return { name: "new", kind: parts[1] === "topic" ? "topic" : "file" };
     case "battle": return { name: "battle" };
+    case "avtotest": return { name: "avtotest", lang: parts[1] === "ru" ? "ru" : "uz" };
     default: return { name: "library" };
   }
 }
@@ -30,6 +32,7 @@ export function href(r: Route): string {
     case "quiz": return `#/quiz/${encodeURIComponent(r.id)}`;
     case "mistakes": return r.quizId ? `#/mistakes/${encodeURIComponent(r.quizId)}` : "#/mistakes";
     case "new": return `#/new/${r.kind}`;
+    case "avtotest": return `#/avtotest/${r.lang}`;
     default: return `#/${r.name}`;
   }
 }

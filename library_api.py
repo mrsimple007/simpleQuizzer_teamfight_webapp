@@ -140,6 +140,17 @@ async def load_quiz(quiz_id: str) -> Dict:
     return row
 
 
+def _avtotest_event(row: Dict, user_id: int, event: str, **fields) -> None:
+    """Usage row for Avtotest quizzes (avtotest_api); other quizzes and any error: nothing."""
+    if not isinstance((row.get("quiz_data") or {}).get("avtotest"), dict):
+        return
+    try:
+        from avtotest_api import log_quiz_event   # lazy: avtotest_api imports this module
+        log_quiz_event(row, user_id, event, **fields)
+    except Exception as e:
+        logger.warning(f"[AVTOTEST] event skipped: {e}")
+
+
 def questions_of(row: Dict) -> List[Dict]:
     qs = (row.get("quiz_data") or {}).get("questions") or []
     return qs if isinstance(qs, list) else []
@@ -345,6 +356,8 @@ def build_router(current_user: Callable) -> APIRouter:
         progress = await load_progress(user["id"], quiz_id)
         order = order_of(progress, len(qs))
         answers = (progress or {}).get("answers") or {}
+        if progress is None:     # first open of this quiz by this user
+            _avtotest_event(row, user["id"], "ticket")
         items = []
         for idx in order:
             q = qs[idx]
@@ -414,6 +427,7 @@ def build_router(current_user: Callable) -> APIRouter:
                 "quiz_id": quiz_id, "user_id": uid, "username": user["username"],
                 "first_name": user["first_name"] or "Anonymous", "score": progress["correct"],
                 "total_questions": total, "time_spent": body.time_spent}).execute())
+            _avtotest_event(row, uid, "finish", score=progress["correct"], total=total)
         return {"correct": progress["correct"], "wrong": progress["wrong"],
                 "skipped": max(0, total - progress["correct"] - progress["wrong"]), "total": total,
                 "saved": bool(upd.data)}

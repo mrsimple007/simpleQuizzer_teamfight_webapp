@@ -12,6 +12,7 @@ import Editor from "./screens/Editor";
 import NewQuiz from "./screens/NewQuiz";
 import SplitQuiz from "./screens/SplitQuiz";
 import BattlePick from "./screens/BattlePick";
+import Avtotest from "./screens/Avtotest";
 
 /** q_<quiz id>, mistakes or create: from a t.me/<bot>/<app>?startapp=… link, or from
  *  /app/?s=… on the bot's web_app buttons (Telegram puts its own launch data in the hash,
@@ -23,6 +24,7 @@ function routeFromStartParam(): Route | null {
   if (p === "create") return { name: "create" };
   if (p === "new_file") return { name: "new", kind: "file" };
   if (p === "new_topic") return { name: "new", kind: "topic" };
+  if (p === "avt_uz" || p === "avt_ru") return { name: "avtotest", lang: p === "avt_ru" ? "ru" : "uz" };
   return null;
 }
 
@@ -70,6 +72,7 @@ export default function App() {
   if (route.name === "new" && route.kind === "file") return <><SplitQuiz /><ToastHost /></>;
   if (route.name === "new") return <><NewQuiz key={route.kind} kind={route.kind} /><ToastHost /></>;
   if (route.name === "battle") return <><BattlePick me={me} /><ToastHost /></>;
+  if (route.name === "avtotest") return <><Avtotest key={route.lang} lang={route.lang} /><ToastHost /></>;
 
   const tab = route.name;
   return (

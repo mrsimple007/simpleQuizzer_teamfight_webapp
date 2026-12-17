@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, type Question } from "../api";
+import { api, ApiError, imageUrl, type Question } from "../api";
 import { t } from "../i18n";
 import { go } from "../router";
 import { addTime, setLastResult, takeTime, type Cell } from "../store";
@@ -178,7 +178,9 @@ export default function Player({ quizId, review = false }: Props) {
             {review && q.quiz_title && !quizId ? q.quiz_title : t("question", { n: pos + 1 })}
           </span>
           <h2 style={{ fontSize: 20, fontWeight: 500, lineHeight: 1.4, overflowWrap: "anywhere" }}>{q.question}</h2>
-          {q.has_image && <p className="label" style={{ display: "flex", gap: 6, alignItems: "center" }}><Icon name="image" size={16} />{t("imageNote")}</p>}
+          {q.has_image && <QImage path={review && q.quiz_id && q.q_key
+            ? `/mistake-image/${encodeURIComponent(q.quiz_id)}/${encodeURIComponent(q.q_key)}`
+            : `/image/${encodeURIComponent(quizId || "")}/${q.idx}`} />}
           {q.multiple && !answered && <p className="label">{t("pickSeveral")}</p>}
         </div>
 
@@ -226,4 +228,26 @@ export default function Player({ quizId, review = false }: Props) {
       </footer>
     </div>
   );
+}
+
+/** The question's picture; while it loads a fixed-height box, on failure the old note. */
+function QImage({ path }: { path: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let url: string | null = null;
+    let live = true;
+    setSrc(null);
+    setFailed(false);
+    imageUrl(path)
+      .then((u) => { url = u; if (live) setSrc(u); else URL.revokeObjectURL(u); })
+      .catch(() => live && setFailed(true));
+    return () => { live = false; if (url) URL.revokeObjectURL(url); };
+  }, [path]);
+  if (failed) {
+    return <p className="label" style={{ display: "flex", gap: 6, alignItems: "center" }}><Icon name="image" size={16} />{t("imageNote")}</p>;
+  }
+  if (!src) return <div className="card" aria-busy="true" style={{ height: 180, display: "flex", alignItems: "center", justifyContent: "center" }}><Spinner /></div>;
+  return <img src={src} alt="" style={{ width: "100%", maxHeight: 360, objectFit: "contain", borderRadius: 12, background: "var(--surf2)" }}
+    onContextMenu={(e) => e.preventDefault()} draggable={false} />;
 }

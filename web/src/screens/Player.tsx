@@ -91,6 +91,7 @@ export default function Player({ quizId, review = false }: Props) {
       (r.is_correct ? haptic.ok : haptic.bad)();
       setQs((prev) => prev!.map((x, i) => (i === pos ? { ...x, answer: choice, correct: r.correct, explanation: r.explanation } : x)));
     } catch (e) {
+      if (!q.multiple) setPicked([]);
       toast((e as ApiError).status === 0 ? t("offline") : t("loadError"), "bad");
     } finally {
       setBusy(false);
@@ -101,7 +102,10 @@ export default function Player({ quizId, review = false }: Props) {
     if (answered || busy) return;
     haptic.select();
     if (q.multiple) setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : [...p, i]));
-    else submit([i]);
+    else {
+      setPicked([i]);          // shows the choice at once, before the server answers
+      submit([i]);
+    }
   };
 
   const finish = async () => {

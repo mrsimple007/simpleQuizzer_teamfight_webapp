@@ -3,10 +3,8 @@ import { api } from "../api";
 import { t, duration } from "../i18n";
 import { go } from "../router";
 import { getLastResult } from "../store";
-import { confirmDialog, openTelegram } from "../tg";
+import { confirmDialog, shareQuiz, shareToGroup } from "../tg";
 import { Icon, toast } from "../ui";
-
-const BOT = "Simplequizzer_bot";
 
 export default function Result() {
   const r = getLastResult();
@@ -28,11 +26,8 @@ export default function Result() {
     }
   };
 
-  const share = () => {
-    if (!r.quizId) return;
-    const link = `https://t.me/${BOT}?start=quiz_${r.quizId}`;
-    openTelegram(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(r.title)}`);
-  };
+  const share = () => r.quizId && shareQuiz(r.quizId, r.title);
+  const toGroup = () => r.quizId && shareToGroup(r.quizId);
 
   return (
     <div className="screen">
@@ -80,6 +75,7 @@ export default function Result() {
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
             <button className="btn btn-secondary" onClick={restart}><Icon name="rotate" />{t("restart")}</button>
             <button className="btn btn-secondary" onClick={share}><Icon name="send" />{t("share")}</button>
+            <button className="btn btn-secondary" style={{ gridColumn: "1 / -1" }} onClick={toGroup}><Icon name="users" />{t("shareGroup")}</button>
           </div>
         ) : (
           <button className={`btn ${r.wrong > 0 ? "btn-secondary" : "btn-primary btn-lg"} btn-block`} onClick={() => go({ name: "library" }, true)}>{t("backToLibrary")}</button>

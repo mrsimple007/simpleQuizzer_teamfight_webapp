@@ -28,6 +28,7 @@ type WebApp = {
   HapticFeedback?: Haptic;
   BackButton?: BackButton;
   isVersionAtLeast?(v: string): boolean;
+  switchInlineQuery?(query: string, chatTypes?: ("users" | "bots" | "groups" | "channels")[]): void;
 };
 
 export const tg: WebApp | undefined = (window as unknown as { Telegram?: { WebApp?: WebApp } }).Telegram?.WebApp;
@@ -93,4 +94,26 @@ export function guardPlaying(on: boolean): void {
   } catch {
     /* older clients */
   }
+}
+
+export const BOT_USERNAME = "Simplequizzer_bot";
+
+/** 📤 Share a quiz in one step: Telegram's chat picker opens and the bot's quiz card (the same
+ *  as the bot's "Chatni tanlash" button) goes into the chosen chat. Older clients: share link. */
+export function shareQuiz(quizId: string, title: string): void {
+  if (tg?.switchInlineQuery && tg.isVersionAtLeast?.("6.7")) {
+    try {
+      tg.switchInlineQuery(`quiz_${quizId}`, ["users", "groups", "channels"]);
+      return;
+    } catch {
+      /* fall back to the link */
+    }
+  }
+  const link = `https://t.me/${BOT_USERNAME}?start=quiz_${quizId}`;
+  openTelegram(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(title)}`);
+}
+
+/** 👥 Add the bot to a group and run the quiz there (the bot's "Guruhga ulashish"). */
+export function shareToGroup(quizId: string): void {
+  openTelegram(`https://t.me/${BOT_USERNAME}?startgroup=groupquiz_${quizId}`);
 }

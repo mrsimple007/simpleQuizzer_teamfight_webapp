@@ -188,3 +188,52 @@ a { color: inherit; text-decoration: none; }
 .fmt-list details[open] summary .ico { transform: rotate(90deg); }
 .fmt-list pre { margin: 0 16px 16px; padding: 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); font-family: var(--mono); font-size: 12px; line-height: 18px; color: var(--text2); white-space: pre-wrap; }
 .fmt-list details p { margin: 0 16px 16px; font-size: 13px; color: var(--text2); }
+
+/* 🚗 Avtotest: a night road. Gold = lane marking, the filled lane = tickets passed. */
+.avt { gap: 20px; }
+.avt-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.avt-seg { display: inline-flex; padding: 3px; border-radius: 999px; background: var(--surf2); border: 1px solid var(--line); }
+.avt-seg button { min-width: 44px; height: 30px; padding: 0 12px; border-radius: 999px; font-family: var(--mono); font-size: 12px; letter-spacing: 0.04em; color: var(--text3); transition: background-color 160ms var(--ease), color 160ms var(--ease); }
+.avt-seg button[aria-selected="true"] { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+
+.avt-road { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 16px; padding: 20px; border-radius: 20px; border: 1px solid var(--line2);
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgba(245, 196, 81, 0.10), transparent 55%),
+    linear-gradient(180deg, #1c1c20 0%, #141417 100%);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 32px -18px rgba(0, 0, 0, 0.8); }
+.avt-road::after { content: ""; position: absolute; inset: auto -20% -40px auto; width: 180px; height: 180px; border-radius: 50%; background: radial-gradient(circle, rgba(245, 196, 81, 0.08), transparent 70%); pointer-events: none; }
+.avt-road-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.avt-big { font-size: 44px; line-height: 1; font-weight: 600; letter-spacing: -0.03em; color: var(--text); }
+.avt-big span { font-size: 20px; color: var(--text3); font-weight: 500; margin-left: 2px; }
+.avt-stats { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+.avt-stats span { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); }
+.avt-stats i { width: 8px; height: 8px; border-radius: 2px; }
+.avt-stats i.ok { background: var(--ok); }
+.avt-stats i.bad { background: var(--bad); }
+
+.avt-lane { position: relative; height: 12px; border-radius: 6px; background: #0c0c0e; border: 1px solid var(--line); overflow: hidden; }
+.avt-lane::before { content: ""; position: absolute; left: 6px; right: 6px; top: 50%; height: 2px; transform: translateY(-50%);
+  background: repeating-linear-gradient(90deg, rgba(245, 196, 81, 0.45) 0 14px, transparent 14px 26px); animation: avt-drive 1.6s linear infinite; }
+.avt-lane-fill { position: absolute; inset: 0 auto 0 0; border-radius: 6px; background: linear-gradient(90deg, rgba(92, 192, 138, 0.55), var(--ok)); transition: width 600ms var(--ease); }
+@keyframes avt-drive { to { background-position: 26px 0; } }
+.avt-rule { font-size: 13px; color: var(--text2); line-height: 1.45; }
+
+.avt-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.avt-actions button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 68px; padding: 10px 6px; border-radius: 14px; background: var(--surf); border: 1px solid var(--line); font-size: 13px; color: var(--text2); transition: background-color 120ms var(--ease), transform 120ms var(--ease), color 120ms var(--ease); }
+.avt-actions button:hover { background: var(--surf2); color: var(--text); }
+.avt-actions button:active { transform: scale(0.97); }
+.avt-actions .ico { color: var(--accent); width: 20px; height: 20px; }
+
+.avt-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 8px; }
+.avt-tile { position: relative; height: 48px; border-radius: 10px; background: var(--surf); border: 1px solid var(--line); color: var(--text2); font-size: 14px;
+  display: flex; align-items: center; justify-content: center; animation: avt-in 260ms var(--ease) both; transition: background-color 120ms var(--ease), border-color 120ms var(--ease), transform 120ms var(--ease); }
+.avt-tile:hover { background: var(--surf2); border-color: var(--line2); color: var(--text); }
+.avt-tile:active { transform: scale(0.95); }
+.avt-tile.passed { background: var(--ok-bg); border-color: rgba(92, 192, 138, 0.35); color: var(--ok); }
+.avt-tile.failed { background: var(--bad-bg); border-color: rgba(232, 112, 95, 0.35); color: var(--bad); }
+.avt-tile.passed::after, .avt-tile.failed::after { content: ""; position: absolute; top: 5px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+@keyframes avt-in { from { opacity: 0; transform: translateY(4px) scale(0.98); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .avt-lane::before, .avt-tile { animation: none; }
+}

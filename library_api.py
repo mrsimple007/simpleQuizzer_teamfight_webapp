@@ -140,6 +140,43 @@ async def load_quiz(quiz_id: str) -> Dict:
     return row
 
 
+# ── answer writes off the request path ──────────────────────────────────────────────
+# An answer's reveal needs only the (cached) quiz, so /answer replies at once and the
+# progress / mistake writes run after it. Writes for one (user, quiz) run in order, and
+# every endpoint that reads them (quiz, finish, reset, mistakes) waits for them first.
+_writes: Dict[tuple, "asyncio.Task"] = {}
+
+
+def _queue_write(key: tuple, work: Callable[[], Any]) -> None:
+    prev = _writes.get(key)
+
+    async def run():
+        if prev is not None:
+            try:
+                await prev
+            except Exception:
+                pass
+        try:
+            await work()
+        except Exception as e:
+            logger.error(f"[LIBRARY] background write {key} failed: {e}")
+
+    task = asyncio.ensure_future(run())
+    _writes[key] = task
+    task.add_done_callback(lambda t, k=key: _writes.pop(k, None) if _writes.get(k) is t else None)
+
+
+async def _settled(*keys: tuple) -> None:
+    """Wait (at most 15 s) for the queued writes of these keys."""
+    tasks = [_writes[k] for k in keys if k in _writes]
+    if tasks:
+        await asyncio.wait([asyncio.shield(t) for t in tasks], timeout=15)
+
+
+async def _settled_user(user_id: int) -> None:
+    await _settled(*[k for k in list(_writes) if k[0] == user_id])
+
+
 def _avtotest_event(row: Dict, user_id: int, event: str, **fields) -> None:
     """Usage row for Avtotest quizzes (avtotest_api); other quizzes and any error: nothing."""
     if not isinstance((row.get("quiz_data") or {}).get("avtotest"), dict):
@@ -334,6 +371,7 @@ def build_router(current_user: Callable) -> APIRouter:
     @router.get("/library")
     async def library(user: Dict = Depends(current_user)):
         uid = user["id"]
+        await _settled_user(uid)
         lib = await _run(lambda: _sb().rpc("library_quizzes", {"p_user_id": uid, "p_limit": LIBRARY_LIMIT}).execute())
         cols = await _run(lambda: _sb().table("quiz_collections_simplequiz")
                           .select("id,title,total_questions,part_ids,created_at")
@@ -351,6 +389,7 @@ def build_router(current_user: Callable) -> APIRouter:
 
     @router.get("/quiz/{quiz_id}")
     async def get_quiz(quiz_id: str, user: Dict = Depends(current_user)):
+        await _settled((user["id"], quiz_id))
         row = await load_quiz(quiz_id)
         qs = questions_of(row)
         progress = await load_progress(user["id"], quiz_id)
@@ -393,24 +432,28 @@ def build_router(current_user: Callable) -> APIRouter:
             raise HTTPException(400, "Bad choice")
         right = sorted(correct_ids(q))
         is_correct = choice == right
-        progress = await load_progress(user["id"], quiz_id)
-        order = order_of(progress, len(qs))
-        pos = order.index(body.idx) + 1 if body.idx in order else 0
         uid = user["id"]
-        added = (await _run(lambda: _sb().rpc("record_quiz_answer", {
-            "p_user_id": uid, "p_quiz_id": quiz_id, "p_q_idx": body.idx, "p_choice": choice,
-            "p_correct": is_correct, "p_next_idx": pos}).execute())).data
-        if added and not is_correct:
-            try:
-                await _run(lambda: _sb().rpc("record_quiz_mistake", {
-                    "p_user_id": uid, "p_quiz_id": quiz_id, "p_q_key": question_key(q), "p_q_index": body.idx,
-                    "p_title": title_of(row), "p_question": snapshot(q)}).execute())
-            except Exception as e:
-                logger.warning(f"[LIBRARY] mistake not recorded for {uid}: {e}")
-        return {"is_correct": is_correct, "counted": bool(added), **reveal(q)}
+
+        async def save():
+            progress = await load_progress(uid, quiz_id)
+            order = order_of(progress, len(qs))
+            pos = order.index(body.idx) + 1 if body.idx in order else 0
+            added = (await _run(lambda: _sb().rpc("record_quiz_answer", {
+                "p_user_id": uid, "p_quiz_id": quiz_id, "p_q_idx": body.idx, "p_choice": choice,
+                "p_correct": is_correct, "p_next_idx": pos}).execute())).data
+            if added and not is_correct:
+                try:
+                    await _run(lambda: _sb().rpc("record_quiz_mistake", {
+                        "p_user_id": uid, "p_quiz_id": quiz_id, "p_q_key": question_key(q),
+                        "p_q_index": body.idx, "p_title": title_of(row), "p_question": snapshot(q)}).execute())
+                except Exception as e:
+                    logger.warning(f"[LIBRARY] mistake not recorded for {uid}: {e}")
+        _queue_write((uid, quiz_id), save)
+        return {"is_correct": is_correct, **reveal(q)}
 
     @router.post("/quiz/{quiz_id}/finish")
     async def finish(quiz_id: str, body: FinishBody, user: Dict = Depends(current_user)):
+        await _settled((user["id"], quiz_id))
         row = await load_quiz(quiz_id)
         total = sum(1 for q in questions_of(row) if playable(q))
         progress = await load_progress(user["id"], quiz_id)
@@ -434,6 +477,7 @@ def build_router(current_user: Callable) -> APIRouter:
 
     @router.post("/quiz/{quiz_id}/reset")
     async def reset(quiz_id: str, body: ResetBody, user: Dict = Depends(current_user)):
+        await _settled((user["id"], quiz_id))
         row = await load_quiz(quiz_id)
         n = len(questions_of(row))
         order = list(range(n))
@@ -451,6 +495,7 @@ def build_router(current_user: Callable) -> APIRouter:
     @router.get("/mistakes")
     async def mistakes(quiz_id: Optional[str] = None, user: Dict = Depends(current_user)):
         uid = user["id"]
+        await _settled_user(uid)
 
         def q():
             query = (_sb().table("quiz_mistakes_simplequiz")
@@ -481,13 +526,17 @@ def build_router(current_user: Callable) -> APIRouter:
         m = r.data[0]
         q = m.get("question") or {}
         is_correct = sorted(set(body.choice)) == sorted(correct_ids(q))
-        if is_correct:   # same as the bot's review: answered right, it leaves the list
-            await _run(lambda: _sb().table("quiz_mistakes_simplequiz").delete().eq("user_id", uid)
-                       .eq("quiz_id", body.quiz_id).eq("q_key", body.q_key).execute())
-        else:
-            await _run(lambda: _sb().rpc("record_quiz_mistake", {
-                "p_user_id": uid, "p_quiz_id": body.quiz_id, "p_q_key": body.q_key,
-                "p_q_index": m.get("q_index") or 0, "p_title": m.get("quiz_title"), "p_question": q}).execute())
+
+        async def save():
+            if is_correct:   # same as the bot's review: answered right, it leaves the list
+                await _run(lambda: _sb().table("quiz_mistakes_simplequiz").delete().eq("user_id", uid)
+                           .eq("quiz_id", body.quiz_id).eq("q_key", body.q_key).execute())
+            else:
+                await _run(lambda: _sb().rpc("record_quiz_mistake", {
+                    "p_user_id": uid, "p_quiz_id": body.quiz_id, "p_q_key": body.q_key,
+                    "p_q_index": m.get("q_index") or 0, "p_title": m.get("quiz_title"),
+                    "p_question": q}).execute())
+        _queue_write((uid, "mistakes"), save)
         return {"is_correct": is_correct, **reveal(q)}
 
     @router.post("/quizzes")

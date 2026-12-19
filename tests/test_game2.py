@@ -90,11 +90,14 @@ def test_off_without_the_switch(client, monkeypatch):
 
 
 def test_phase2_needs_the_game_switch(monkeypatch):
-    monkeypatch.setenv("GAME_PHASE2", "1")
+    monkeypatch.delenv("GAME_PHASE2", raising=False)
     monkeypatch.delenv("GAME_ENABLED", raising=False)
-    assert game_api.phase2() is False
+    assert game_api.phase2() is True            # on by default
+    monkeypatch.setenv("GAME_ENABLED", "0")
+    assert game_api.phase2() is False           # the game switch turns phase 2 off too
     monkeypatch.setenv("GAME_ENABLED", "1")
-    assert game_api.phase2() is True
+    monkeypatch.setenv("GAME_PHASE2", "0")
+    assert game_api.phase2() is False
 
 
 def test_otm_board_and_mine(client):

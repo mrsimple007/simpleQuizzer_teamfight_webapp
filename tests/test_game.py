@@ -152,6 +152,8 @@ def test_routes_are_off_by_default(client, monkeypatch):
 
 def test_enabled_reads_the_flag(monkeypatch):
     monkeypatch.delenv("GAME_ENABLED", raising=False)
+    assert game_api.enabled() is True           # on by default
+    monkeypatch.setenv("GAME_ENABLED", "0")
     assert game_api.enabled() is False
 
 

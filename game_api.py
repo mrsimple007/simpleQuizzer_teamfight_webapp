@@ -1,6 +1,6 @@
 """🎮 Gamification phase 1 API: XP and levels, ⭐ stars, 🎁 daily gift, 🏅 badges,
 🧊 streak freeze and the shop. Rules: game.py. Database: bot repo
-migrations/2026-12-20_game_phase1.sql. Off unless GAME_ENABLED=1.
+migrations/2026-12-20_game_phase1.sql. On by default; GAME_ENABLED=0 turns it off.
 
 The user id always comes from verified initData (current_user), never from the body, and
 prices come from game.py, never from the app.
@@ -27,13 +27,13 @@ _pending = set()
 
 
 def enabled() -> bool:
-    return os.getenv("GAME_ENABLED", "") == "1"
+    return os.getenv("GAME_ENABLED", "1") != "0"      # on by default; "0" is the kill switch
 
 
 def phase2() -> bool:
     """Ball, the university rating, "Kunlik 10" and the weekly plan (needs the phase 2
     migration). Only with the game itself on."""
-    return enabled() and os.getenv("GAME_PHASE2", "") == "1"
+    return enabled() and os.getenv("GAME_PHASE2", "1") != "0"
 
 
 _premium_cache: Dict[int, tuple] = {}

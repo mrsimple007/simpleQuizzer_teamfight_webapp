@@ -1,6 +1,6 @@
 # Gamification phase 2, mini app side (2026-12-21)
 
-The full description, database, rollout and rollback are in the bot repo: `docs/changes/2026-12-21-gamification-phase2.md` and ADR 0010. Off until `GAME_ENABLED=1` and `GAME_PHASE2=1`.
+The full description, database, rollout and rollback are in the bot repo: `docs/changes/2026-12-21-gamification-phase2.md` and ADR 0010. On by default (no variables needed); `GAME_ENABLED=0` or `GAME_PHASE2=0` turns it off.
 
 ## What
 **Backend**
@@ -28,4 +28,4 @@ Screenshots (sample data): `2026-12-21-gamification-otm.png`, `2026-12-21-gamifi
 - `cd web && npx tsc --noEmit -p . && npm run build`.
 
 ## Rollback
-Set `GAME_PHASE2=0`, or revert the commit. Nothing in phase 1 depends on it.
+Set `GAME_PHASE2=0` (or `GAME_ENABLED=0` for the whole game), or revert the commit. Nothing in phase 1 depends on it.

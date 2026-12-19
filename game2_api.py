@@ -1,6 +1,6 @@
 """🏛 Gamification phase 2 API: the university (OTM) rating, "Kunlik 10" (the shared daily
 set) and reminder settings. Rules: game.py; database: bot repo
-migrations/2026-12-21_game_phase2.sql. Off (404) unless GAME_ENABLED=1 and GAME_PHASE2=1.
+migrations/2026-12-21_game_phase2.sql. On by default; 404 when GAME_ENABLED=0 or GAME_PHASE2=0.
 
 The user id comes from verified initData; answers to the daily set never reach the app
 before the user answers; boards carry first names only and user ids stay here.

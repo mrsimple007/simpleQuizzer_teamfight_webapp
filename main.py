@@ -148,9 +148,9 @@ import avtotest_api  # noqa: E402
 app.include_router(avtotest_api.build_router(api_user, SIGNER_LIST))
 import profile_api  # noqa: E402
 app.include_router(profile_api.build_router(api_user))
-import game_api  # noqa: E402  (🎮 XP, ⭐, 🎁, 🏅: off unless GAME_ENABLED=1)
+import game_api  # noqa: E402  (🎮 XP, ⭐, 🎁, 🏅: off with GAME_ENABLED=0)
 app.include_router(game_api.build_router(api_user))
-import game2_api  # noqa: E402  (🏛 OTM rating, Kunlik 10: off unless GAME_PHASE2=1)
+import game2_api  # noqa: E402  (🏛 OTM rating, Kunlik 10: off with GAME_PHASE2=0)
 app.include_router(game2_api.build_router(api_user))
 
 # ==================== TEAM TEMPLATES ===================

@@ -1,0 +1,300 @@
+// 🏆 The Reyting tab: everything ranked in one place.
+//   🏛 OTMlar      the weekly university board (phase 2)
+//   👥 O'yinchilar this week's players by correct answers
+//   🎓 Mening OTMim my university's students by ball (phase 2)
+// With phase 2 off only the players board is shown. A hero on top counts down to the end
+// of the week (Monday 00:00 Tashkent) and three tiles show my places at a glance; a tile
+// opens its segment (today's ball is shown, not a link). Names are first names only, user ids never reach the page.
+// Styles: .rt-* in styles.css (the boards reuse .otm-* and .lb-*).
+import { useEffect, useState } from "react";
+import { api, ApiError, type LeaderRow, type Me, type Otm as OtmData, type OtmPage } from "../api";
+import { t, money, type TKey } from "../i18n";
+import { go, href, type RatingTab } from "../router";
+import { Icon, Spinner } from "../ui";
+import { GameAvatar, PlayerSheet, reloadGame, patchGame, useGame } from "../game";
+import { DuelCard } from "../DuelCard";
+import { OtmPanel, PickCta, StudentList, UniMark, UniPicker, weekRange } from "./Otm";
+
+const MEDALS = ["🥇", "🥈", "🥉"];
+const TASHKENT = "+05:00";
+const WEEK_MS = 7 * 24 * 3600 * 1000;
+
+/** Monday the week started (yyyy-mm-dd, Tashkent) → when it ends. */
+export function weekEnd(weekStart: string): number {
+  return Date.parse(`${weekStart}T00:00:00${TASHKENT}`) + WEEK_MS;
+}
+
+/** Days, hours and minutes left, never below zero. */
+export function left(end: number, now: number): { d: number; h: number; m: number } {
+  const ms = Math.max(0, end - now);
+  const mins = Math.floor(ms / 60000);
+  return { d: Math.floor(mins / 1440), h: Math.floor((mins % 1440) / 60), m: mins % 60 };
+}
+
+/** Monday of the current week in Tashkent, for the moment before the boards have loaded. */
+function thisMonday(): string {
+  const now = new Date(Date.now() + 5 * 3600 * 1000);          // Tashkent wall clock in UTC fields
+  const back = (now.getUTCDay() + 6) % 7;
+  now.setUTCDate(now.getUTCDate() - back);
+  return now.toISOString().slice(0, 10);
+}
+
+export default function Rating({ me, tab }: { me: Me; tab?: RatingTab }) {
+  const g = useGame();
+  const p2 = g?.phase2 === true;
+  const [seg, setSeg] = useState<RatingTab | undefined>(tab);
+  const [board, setBoard] = useState<LeaderRow[] | null>(null);
+  const [weekStart, setWeekStart] = useState<string>(thisMonday());
+  const [otm, setOtm] = useState<OtmData | null>(null);
+  const [otmErr, setOtmErr] = useState<string | null>(null);
+
+  const loadBoard = () => {
+    api.leaderboard().then((b) => { setBoard(b.rows); if (b.week_start) setWeekStart(b.week_start); }).catch(() => setBoard([]));
+  };
+  const loadOtm = () => {
+    setOtmErr(null);
+    api.otm().then((o) => { setOtm(o); if (o.week_start) setWeekStart(o.week_start); })
+      .catch((e: ApiError) => setOtmErr(e.status === 404 ? t("gOtmOff") : e.status === 0 ? t("offline") : t("loadError")));
+  };
+  useEffect(loadBoard, []);
+  useEffect(() => { if (p2) loadOtm(); }, [p2]);
+
+  // No segment in the link: universities first when they exist, otherwise players.
+  const active: RatingTab = !p2 ? "players" : seg ?? "otm";
+  const pick = (s: RatingTab) => {
+    setSeg(s);
+    history.replaceState(null, "", href({ name: "rating", tab: s }));   // no hashchange: keeps the scroll
+  };
+
+  const myRow = board?.find((r) => r.is_me) ?? null;
+
+  return (
+    <div className="page rt stagger">
+      <Hero weekStart={weekStart} />
+
+      <div className={`rt-tiles ${p2 ? "" : "one"}`}>
+        <Tile e="👥" k="rtMyPlace" v={myRow ? `#${myRow.rank}` : "—"} sub={myRow ? t("correctN", { n: myRow.correct }) : t("rtNotRanked")}
+          on={active === "players"} onClick={p2 ? () => pick("players") : undefined} />
+        {p2 && (
+          <>
+            <Tile e="🏛" k="rtOtmPlace" v={otm?.mine?.rank ? `#${otm.mine.rank}` : "—"}
+              sub={otm?.mine ? (otm.mine.short || otm.mine.name) : t("rtNoUni")} on={active === "otm"} onClick={() => pick("otm")} />
+            <Tile e="⚡" k="rtBallToday" v={money(otm?.ball_today ?? g?.ball_today ?? 0)}
+              sub={`/ ${money(otm?.ball_cap ?? g?.ball_cap ?? 300)}`} on={false} />
+          </>
+        )}
+      </div>
+
+      {p2 && (
+        <div className="rt-seg" role="tablist" aria-label={t("rating")}>
+          {([["otm", "🏛", "rtSegOtm"], ["players", "👥", "rtSegPlayers"], ["uni", "🎓", "rtSegUni"]] as [RatingTab, string, TKey][]).map(([k, e, l]) => (
+            <button key={k} role="tab" aria-selected={active === k} className={active === k ? "on" : ""} onClick={() => pick(k)}>
+              <i aria-hidden="true">{e}</i><span>{t(l)}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {g === undefined && <div className="empty"><Spinner /></div>}
+
+      {g !== undefined && active === "players" && <Players board={board} me={me} onStale={loadBoard} />}
+
+      {g !== undefined && active !== "players" && (
+        <>
+          {otmErr && (
+            <div className="card pad" style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <span style={{ flex: 1 }} className="dim">{otmErr}</span>
+              <button className="btn btn-secondary" onClick={loadOtm}>{t("retry")}</button>
+            </div>
+          )}
+          {!otm && !otmErr && <div className="empty"><Spinner /></div>}
+          {otm && active === "otm" && <div className="rt-panel" key="otm"><OtmPanel data={otm} onChanged={loadOtm} /></div>}
+          {otm && active === "uni" && <div className="rt-panel" key="uni"><MyUni data={otm} onChanged={loadOtm} /></div>}
+        </>
+      )}
+    </div>
+  );
+}
+
+// ── the hero: title, week and a live countdown ──
+
+function Hero({ weekStart }: { weekStart: string }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const l = left(weekEnd(weekStart), now);
+  return (
+    <header className="rt-hero">
+      <span className="rt-rays" aria-hidden="true" />
+      <div className="rt-hero-top">
+        <span className="rt-cup" aria-hidden="true">🏆</span>
+        <div style={{ minWidth: 0 }}>
+          <h1>{t("rating")}</h1>
+          <p className="num">{weekRange(weekStart)}</p>
+        </div>
+      </div>
+      <div className="rt-clock" aria-label={t("rtEndsIn", { d: l.d, h: l.h, m: l.m })}>
+        <span className="k">{t("rtEnds")}</span>
+        <span className="rt-digits" aria-hidden="true">
+          <span><b className="num">{l.d}</b><i>{t("rtD")}</i></span>
+          <span><b className="num">{String(l.h).padStart(2, "0")}</b><i>{t("rtH")}</i></span>
+          <span><b className="num">{String(l.m).padStart(2, "0")}</b><i>{t("rtM")}</i></span>
+        </span>
+      </div>
+    </header>
+  );
+}
+
+function Tile({ e, k, v, sub, on, onClick }: { e: string; k: TKey; v: string; sub: string; on: boolean; onClick?: () => void }) {
+  const inner = (
+    <>
+      <span className="k"><i aria-hidden="true">{e}</i>{t(k)}</span>
+      <b className="v num">{v}</b>
+      <span className="s ellipsis">{sub}</span>
+    </>
+  );
+  return onClick
+    ? <button className={`rt-tile ${on ? "on" : ""}`} onClick={onClick}>{inner}</button>
+    : <div className="rt-tile">{inner}</div>;
+}
+
+// ── 👥 players this week ──
+
+function Players({ board, me, onStale }: { board: LeaderRow[] | null; me: Me; onStale: () => void }) {
+  const [card, setCard] = useState<{ pos: number; name: string } | null>(null);
+  if (board === null) return <div className="empty"><Spinner /></div>;
+  if (board.length === 0) return <div className="rt-panel"><div className="rt-empty"><span aria-hidden="true">👥</span><p>{t("lbEmpty")}</p></div><DuelCard /></div>;
+
+  // Ties can put two people on one place: the podium takes the first three rows ranked 1–3.
+  const top = board.filter((r) => r.rank <= 3).slice(0, 3);
+  const rest = board.slice(top.length);
+  const open = (r: LeaderRow) => (r.can_open && r.pos != null ? () => setCard({ pos: r.pos!, name: r.first_name }) : undefined);
+
+  return (
+    <div className="rt-panel" key="players">
+      <p className="label rt-note">{t("lbNote")}</p>
+      <section className="otm-podium rt-podium" aria-label={t("gOtmTop3")}>
+        {[top[1], top[0], top[2]].map((r, i) => r && (
+          <PlayerStep key={i} r={r} place={[2, 1, 3][i]} onClick={open(r)} />
+        ))}
+      </section>
+      {rest.length > 0 && (
+        <div className="lb">
+          {rest.map((r, i) => {
+            const prev = i === 0 ? top[top.length - 1] : rest[i - 1];
+            const inner = (
+              <>
+                <span className="r num">{r.rank}</span>
+                {r.level != null
+                  ? <GameAvatar letter={(r.first_name || "?")[0].toUpperCase()} level={r.level} frame={r.frame} size={34} ring={false} />
+                  : <span className="avatar" aria-hidden="true" style={{ width: 34, height: 34, fontSize: 15 }}>{(r.first_name || "?")[0].toUpperCase()}</span>}
+                <span className="who ellipsis">{r.first_name}{r.is_me ? ` (${t("lbYou")})` : ""}</span>
+                <span className="sc num">{t("correctN", { n: r.correct })}</span>
+                {r.can_open && <span className="muted" aria-hidden="true"><Icon name="chevron" /></span>}
+              </>
+            );
+            const fn = open(r);
+            return (
+              <div key={i}>
+                {prev && r.rank > prev.rank + 1 && <div className="lb-gap" aria-hidden="true">···</div>}
+                {fn ? <button className={`lb-row tap ${r.is_me ? "me" : ""}`} onClick={fn}>{inner}</button>
+                  : <div className={`lb-row ${r.is_me ? "me" : ""}`}>{inner}</div>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {!board.some((r) => r.is_me) && (
+        <button className="rt-cta press" onClick={() => go({ name: "library" })}>
+          <span className="e" aria-hidden="true">🎯</span>
+          <span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2, textAlign: "left" }}>
+            <b>{t("rtJoin", { name: me.first_name || "" })}</b>
+            <span>{t("rtJoinSub")}</span>
+          </span>
+          <Icon name="chevron" />
+        </button>
+      )}
+      <DuelCard />
+      {card && <PlayerSheet pos={card.pos} name={card.name} onClose={() => setCard(null)} onStale={onStale} />}
+    </div>
+  );
+}
+
+function PlayerStep({ r, place, onClick }: { r: LeaderRow; place: number; onClick?: () => void }) {
+  const letter = (r.first_name || "?")[0].toUpperCase();
+  const body = (
+    <>
+      <span className="medal" aria-hidden="true">{MEDALS[place - 1]}</span>
+      {r.level != null
+        ? <GameAvatar letter={letter} level={r.level} frame={r.frame} size={place === 1 ? 50 : 40} ring={false} />
+        : <span className="avatar" aria-hidden="true" style={{ width: 48, height: 48, fontSize: 20 }}>{letter}</span>}
+      <span className="nm ellipsis">{r.first_name}{r.is_me ? ` (${t("lbYou")})` : ""}</span>
+      <span className="block">
+        <b className="num">{r.correct}</b>
+        <span>{t("rtCorrect")}</span>
+      </span>
+    </>
+  );
+  const cls = `otm-step p${place} ${r.is_me ? "me" : ""}`;
+  return onClick ? <button className={cls} onClick={onClick}>{body}</button> : <div className={cls}>{body}</div>;
+}
+
+// ── 🎓 my university's students ──
+
+function MyUni({ data, onChanged }: { data: OtmData; onChanged: () => void }) {
+  const [page, setPage] = useState<OtmPage | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const mine = data.mine;
+
+  const load = () => {
+    if (!mine) return;
+    setErr(null);
+    api.otmPage(mine.id).then(setPage).catch((e: ApiError) => setErr(e.status === 0 ? t("offline") : t("loadError")));
+  };
+  useEffect(load, [mine?.id]);
+
+  if (!mine) {
+    return (
+      <>
+        <div className="rt-empty"><span aria-hidden="true">🎓</span><p>{t("rtUniNone")}</p></div>
+        <PickCta onClick={() => setPicking(true)} />
+        {picking && (
+          <UniPicker current={null} onClose={() => setPicking(false)}
+            onSaved={(id) => { setPicking(false); patchGame({ university_id: id }); onChanged(); reloadGame(); }} />
+        )}
+      </>
+    );
+  }
+
+  const meRow = page?.students.find((s) => s.is_me);
+  return (
+    <>
+      <button className="rt-uni press" onClick={() => go({ name: "otmUni", id: mine.id })}>
+        <UniMark u={mine} size={60} />
+        <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2, textAlign: "left" }}>
+          <span className="nm ellipsis">{mine.short || mine.name}</span>
+          <span className="dim ellipsis" style={{ fontSize: 13 }}>{mine.name}</span>
+        </span>
+        <span className="muted" aria-hidden="true"><Icon name="chevron" /></span>
+      </button>
+      <div className="rt-trio">
+        <span><b className="num">{mine.rank ? `#${mine.rank}` : "—"}</b>{t("gOtmPlace")}</span>
+        <span><b className="num">{money(mine.score)}</b>{t("gBall")}</span>
+        <span><b className="num">{meRow ? `#${meRow.rank}` : "—"}</b>{t("rtMeInUni")}</span>
+      </div>
+      <div className="section-title"><h2>🎓 {t("gOtmTopStudents")}</h2><span className="label">{t("gOtmStudentsN", { n: mine.members })}</span></div>
+      {err && (
+        <div className="card pad" style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <span style={{ flex: 1 }} className="dim">{err}</span>
+          <button className="btn btn-secondary" onClick={load}>{t("retry")}</button>
+        </div>
+      )}
+      {!page && !err && <div className="empty"><Spinner /></div>}
+      {page && <StudentList id={page.id} students={page.students} onStale={load} />}
+      {page && !meRow && <p className="label" style={{ textAlign: "center" }}>{t("rtMeNotYet")}</p>}
+    </>
+  );
+}

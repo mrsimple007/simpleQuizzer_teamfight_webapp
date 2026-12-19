@@ -4,11 +4,13 @@ import { t } from "../i18n";
 import { go } from "../router";
 import { haptic } from "../tg";
 import { Icon, Spinner, toast } from "../ui";
+import { startDuel } from "../duel";
 
 const BOT_USERNAME = "SimpleQuizzer_bot";   // the battle page's invite links point here
 
-/** "Guruh testi": pick a quiz, a battle room opens on this server, the battle page loads. */
-export default function BattlePick({ me }: { me: Me }) {
+/** "Guruh testi": pick a quiz, a battle room opens on this server, the battle page loads.
+ *  duel (#/duel): the same list, but the invite is shared first (duel.ts). */
+export default function BattlePick({ me, duel = false }: { me: Me; duel?: boolean }) {
   const [tests, setTests] = useState<LibraryTest[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
@@ -21,6 +23,11 @@ export default function BattlePick({ me }: { me: Me }) {
 
   const open = async (quizId: string) => {
     if (opening) return;
+    if (duel) {
+      setOpening(quizId);
+      if (!(await startDuel(quizId, me))) setOpening(null);
+      return;
+    }
     haptic.select();
     setOpening(quizId);
     try {
@@ -39,12 +46,12 @@ export default function BattlePick({ me }: { me: Me }) {
 
   return (
     <div className="page stagger">
-      <section className="hero-tile slate wide" style={{ cursor: "default", minHeight: 120 }}>
+      <section className={`hero-tile ${duel ? "coral" : "slate"} wide`} style={{ cursor: "default", minHeight: 120 }}>
         <span style={{ display: "flex", flexDirection: "column", gap: 6, maxWidth: "66%" }}>
-          <span className="t">{t("groupTest")}</span>
-          <span className="s">{t("battleHint")}</span>
+          <span className="t">{t(duel ? "duelTitle" : "groupTest")}</span>
+          <span className="s">{t(duel ? "duelHint" : "battleHint")}</span>
         </span>
-        <span className="art" aria-hidden="true">⚔️</span>
+        <span className="art" aria-hidden="true">{duel ? "🥊" : "⚔️"}</span>
       </section>
       {err && <div className="card pad dim">{err}</div>}
       {!tests && !err && <div className="empty"><Spinner /></div>}
@@ -58,7 +65,7 @@ export default function BattlePick({ me }: { me: Me }) {
         <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {tests.map((x) => (
             <button key={x.quiz_id} className="row-link" disabled={!!opening} onClick={() => open(x.quiz_id)}>
-              <span className="badge slate"><Icon name="users" /></span>
+              <span className={`badge ${duel ? "coral" : "slate"}`}>{duel ? <span aria-hidden="true">⚔️</span> : <Icon name="users" />}</span>
               <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
                 <span className="ellipsis" style={{ fontWeight: 900 }}>{x.title}</span>
                 <span className="label">{t("questionsN", { n: x.total })}</span>

@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 
 // Hash routes, so the bot can link straight to a screen: /app/#/quiz/<id>
+/** 🏆 Reyting tab segments: universities, players this week, my university's students. */
+export type RatingTab = "otm" | "players" | "uni";
+const RATING_TABS: RatingTab[] = ["otm", "players", "uni"];
+
 export type Route =
   | { name: "library" }
   | { name: "create" }
@@ -9,12 +13,12 @@ export type Route =
   | { name: "mistakes"; quizId?: string }
   | { name: "result" }
   | { name: "new"; kind: "file" | "topic" }
-  | { name: "battle" }
+  | { name: "battle"; duel?: boolean }      // duel: pick a quiz for a 1v1, share first
   | { name: "avtotest"; lang: "uz" | "ru" }
   | { name: "premium" }
   | { name: "profile" }
   | { name: "cards"; quizId?: string }
-  | { name: "otm" }
+  | { name: "rating"; tab?: RatingTab }
   | { name: "otmUni"; id: number }
   | { name: "daily" };
 
@@ -28,11 +32,14 @@ export function parse(hash: string): Route {
     case "result": return { name: "result" };
     case "new": return { name: "new", kind: parts[1] === "topic" ? "topic" : "file" };
     case "battle": return { name: "battle" };
+    case "duel": return { name: "battle", duel: true };
     case "avtotest": return { name: "avtotest", lang: parts[1] === "ru" ? "ru" : "uz" };
     case "premium": return { name: "premium" };
     case "profile": return { name: "profile" };
     case "cards": return { name: "cards", quizId: parts[1] };
-    case "otm": return Number(parts[1]) > 0 ? { name: "otmUni", id: Number(parts[1]) } : { name: "otm" };
+    case "rating": return { name: "rating", tab: RATING_TABS.find((x) => x === parts[1]) };
+    // old links: #/otm is the Reyting tab's university board, #/otm/<id> one university
+    case "otm": return Number(parts[1]) > 0 ? { name: "otmUni", id: Number(parts[1]) } : { name: "rating", tab: "otm" };
     case "daily": return { name: "daily" };
     default: return { name: "library" };
   }
@@ -46,6 +53,8 @@ export function href(r: Route): string {
     case "avtotest": return `#/avtotest/${r.lang}`;
     case "cards": return r.quizId ? `#/cards/${encodeURIComponent(r.quizId)}` : "#/cards";
     case "otmUni": return `#/otm/${r.id}`;
+    case "battle": return r.duel ? "#/duel" : "#/battle";
+    case "rating": return r.tab ? `#/rating/${r.tab}` : "#/rating";
     default: return `#/${r.name}`;
   }
 }

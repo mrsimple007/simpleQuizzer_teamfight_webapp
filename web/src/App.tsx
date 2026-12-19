@@ -16,7 +16,8 @@ import Avtotest from "./screens/Avtotest";
 import Premium from "./screens/Premium";
 import Profile from "./screens/Profile";
 import Flashcards from "./screens/Flashcards";
-import Otm, { OtmUni } from "./screens/Otm";
+import { OtmUni } from "./screens/Otm";
+import Rating from "./screens/Rating";
 import Daily from "./screens/Daily";
 
 /** q_<quiz id>, mistakes or create: from a t.me/<bot>/<app>?startapp=… link, or from
@@ -33,14 +34,17 @@ function routeFromStartParam(): Route | null {
   if (p === "profile") return { name: "profile" };
   if (p === "cards") return { name: "cards" };
   if (p === "daily") return { name: "daily" };
-  if (p === "otm") return { name: "otm" };
+  if (p === "otm") return { name: "rating", tab: "otm" };
+  if (p === "rating") return { name: "rating" };
+  if (p === "duel") return { name: "battle", duel: true };
   if (p === "avt_uz" || p === "avt_ru") return { name: "avtotest", lang: p === "avt_ru" ? "ru" : "uz" };
   return null;
 }
 
-const TABS: { name: "library" | "create" | "premium" | "profile"; icon: IconName; label: TKey }[] = [
+const TABS: { name: "library" | "create" | "rating" | "premium" | "profile"; icon: IconName; label: TKey }[] = [
   { name: "library", icon: "book", label: "library" },
   { name: "create", icon: "plusSquare", label: "create" },
+  { name: "rating", icon: "trophy", label: "rating" },
   { name: "premium", icon: "gem", label: "premium" },
   { name: "profile", icon: "user", label: "profile" },
 ];
@@ -63,7 +67,7 @@ export default function App() {
       .catch((e: ApiError) => setFatal(e.status === 401 ? t("openFromBot") : e.status === 0 ? t("offline") : t("loadError")));
   }, []);
 
-  // Telegram's back button on every screen but the four tabs.
+  // Telegram's back button on every screen but the tabs.
   useEffect(() => {
     const top = TABS.some((x) => x.name === route.name);
     return setBackButton(top ? null : () => (history.length > 1 ? history.back() : go({ name: "library" }, true)));
@@ -84,13 +88,12 @@ export default function App() {
 
   if (route.name === "quiz") return <><Player key={route.id} quizId={route.id} /><ToastHost /></>;
   if (route.name === "mistakes") return <><Player key={"m" + (route.quizId || "")} review quizId={route.quizId} /><ToastHost /></>;
-  if (route.name === "result") return <><Result /><ToastHost /></>;
+  if (route.name === "result") return <><Result me={me} /><ToastHost /></>;
   if (route.name === "editor") return <><Editor /><ToastHost /></>;
   if (route.name === "new" && route.kind === "file") return <><SplitQuiz /><ToastHost /></>;
   if (route.name === "new") return <><NewQuiz key={route.kind} kind={route.kind} /><ToastHost /></>;
-  if (route.name === "battle") return <><BattlePick me={me} /><ToastHost /></>;
+  if (route.name === "battle") return <><BattlePick key={route.duel ? "d" : "b"} me={me} duel={!!route.duel} /><ToastHost /></>;
   if (route.name === "avtotest") return <><Avtotest key={route.lang} lang={route.lang} /><ToastHost /></>;
-  if (route.name === "otm") return <><Otm me={me} /><ToastHost /></>;
   if (route.name === "otmUni") return <><OtmUni key={route.id} id={route.id} /><ToastHost /></>;
   if (route.name === "daily") return <><Daily /><ToastHost /></>;
   if (route.name === "cards") return <><Flashcards key={route.quizId || ""} quizId={route.quizId} /><ToastHost /></>;
@@ -120,7 +123,11 @@ export default function App() {
         </div>
       </aside>
       <div className="main">
-        {tab === "library" ? <Library me={me} /> : tab === "premium" ? <Premium /> : tab === "profile" ? <Profile me={me} /> : <Create />}
+        {tab === "library" ? <Library me={me} />
+          : tab === "rating" ? <Rating key={route.tab || ""} me={me} tab={route.tab} />
+          : tab === "premium" ? <Premium />
+          : tab === "profile" ? <Profile me={me} />
+          : <Create />}
       </div>
       <nav className="tabbar" aria-label="Asosiy">
         {nav}

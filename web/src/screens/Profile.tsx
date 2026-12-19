@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
-import { api, ApiError, type LeaderRow, type Me, type Profile as P } from "../api";
+import { api, ApiError, type Me, type Profile as P } from "../api";
 import { t, money, shortDate } from "../i18n";
 import { go } from "../router";
 import { BOT_USERNAME, openTelegram } from "../tg";
 import { Icon, Spinner } from "../ui";
-import { BadgeGrid, BallMeter, GameAvatar, GiftSheet, PlayerSheet, PrivacyRow, RemindRow, Shop, useGame } from "../game";
-
-const MEDALS = ["🥇", "🥈", "🥉"];
+import { DuelCard } from "../DuelCard";
+import { BadgeGrid, BallMeter, GameAvatar, GiftSheet, PrivacyRow, RemindRow, Shop, useGame } from "../game";
 
 // Sunday first, like Date.getDay(). Own names: webviews often lack Uzbek locale data.
 const DAYS: Record<string, string[]> = {
@@ -20,20 +19,16 @@ function weekday(iso: string): string {
   return names[new Date(iso + "T12:00:00").getDay()];
 }
 
-/** 👤 Profile: 🔥 streak, lifetime stats, 🏆 this week's board, Premium and invite. */
+/** 👤 Profile: 🔥 streak, lifetime stats, badges, shop, a link to 🏆 Reyting, Premium and invite. */
 export default function Profile({ me }: { me: Me }) {
   const [p, setP] = useState<P | null>(null);
-  const [board, setBoard] = useState<LeaderRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const g = useGame();
   const [giftOpen, setGiftOpen] = useState(false);
-  const [card, setCard] = useState<{ pos: number; name: string } | null>(null);
 
-  const loadBoard = () => { api.leaderboard().then((b) => setBoard(b.rows)).catch(() => setBoard([])); };
   const load = () => {
     setErr(null);
     api.profile().then(setP).catch((e: ApiError) => setErr(e.status === 0 ? t("offline") : t("loadError")));
-    loadBoard();
   };
   useEffect(load, []);
 
@@ -108,7 +103,7 @@ export default function Profile({ me }: { me: Me }) {
             <span>{t("gToNext", { n: Math.max(0, g.need - g.into) })}</span>
           </div>
           {g.phase2 && g.ball_cap != null && (
-            <button className="p2-lvl-ball" onClick={() => go({ name: "otm" })}><BallMeter today={g.ball_today || 0} cap={g.ball_cap} /></button>
+            <button className="p2-lvl-ball" onClick={() => go({ name: "rating", tab: "otm" })}><BallMeter today={g.ball_today || 0} cap={g.ball_cap} /></button>
           )}
           <span className="note">{t("gStarsNote")}</span>
           {!g.gift.claimed_today && (
@@ -140,41 +135,14 @@ export default function Profile({ me }: { me: Me }) {
         </section>
       )}
 
-      <section style={{ display: "flex", flexDirection: "column", gap: 12 }} id="leaderboard">
-        <div className="section-title">
-          <h2>🏆 {t("leaderboard")}</h2>
-        </div>
-        <span className="label" style={{ marginTop: -6 }}>{t("lbNote")}</span>
-        {board === null && <div className="empty"><Spinner /></div>}
-        {board && board.length === 0 && <p className="empty">{t("lbEmpty")}</p>}
-        {board && board.length > 0 && (
-          <div className="lb">
-            {board.map((r, i) => (
-              <div key={i}>
-                {i > 0 && r.rank > board[i - 1].rank + 1 && <div className="lb-gap" aria-hidden="true">···</div>}
-                {(() => {
-                  const inner = (
-                    <>
-                      <span className={`r num ${r.rank <= 3 ? "medal" : ""}`}>{r.rank <= 3 ? MEDALS[r.rank - 1] : r.rank}</span>
-                      {r.level != null && (
-                        <GameAvatar letter={(r.first_name || "?")[0].toUpperCase()} level={r.level} frame={r.frame} size={34} ring={false} />
-                      )}
-                      <span className="who ellipsis">{r.first_name}{r.is_me ? ` (${t("lbYou")})` : ""}</span>
-                      <span className="sc num">{t("correctN", { n: r.correct })}</span>
-                      {r.can_open && <span className="muted" aria-hidden="true"><Icon name="chevron" /></span>}
-                    </>
-                  );
-                  return r.can_open && r.pos != null ? (
-                    <button className={`lb-row tap ${r.is_me ? "me" : ""}`} onClick={() => setCard({ pos: r.pos!, name: r.first_name })}>{inner}</button>
-                  ) : (
-                    <div className={`lb-row ${r.is_me ? "me" : ""}`}>{inner}</div>
-                  );
-                })()}
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      <button className="row-link" onClick={() => go({ name: "rating" })} id="leaderboard">
+        <span className="badge honey"><Icon name="trophy" /></span>
+        <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+          <span style={{ fontWeight: 900 }}>🏆 {t("rating")}</span>
+          <span className="label">{t(g?.phase2 ? "rtLinkSub" : "lbNote")}</span>
+        </span>
+        <span className="muted"><Icon name="chevron" /></span>
+      </button>
 
       {g && (
         <section style={{ display: "flex", flexDirection: "column", gap: 12 }} id="shop">
@@ -187,7 +155,6 @@ export default function Profile({ me }: { me: Me }) {
       )}
       {g && <PrivacyRow g={g} />}
       {g?.phase2 && <RemindRow g={g} />}
-      {card && <PlayerSheet pos={card.pos} name={card.name} onClose={() => setCard(null)} onStale={loadBoard} />}
 
       {p && (
         <button className="row-link" onClick={() => go({ name: "premium" })}>
@@ -199,6 +166,8 @@ export default function Profile({ me }: { me: Me }) {
           <span className="muted"><Icon name="chevron" /></span>
         </button>
       )}
+
+      <DuelCard />
 
       <button className="row-link" onClick={invite}>
         <span className="badge green"><Icon name="users" /></span>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, ApiError, type Library as Lib, type LibraryTest, type Me, type Quiz, type Streak } from "../api";
 import { t, money, shortDate, greeting } from "../i18n";
 import { go } from "../router";
+import { startDuel } from "../duel";
 import { Icon } from "../ui";
 import { GameAvatar, GameBar, GiftSheet, useAutoGift, useGame } from "../game";
 
@@ -72,7 +73,7 @@ export default function Library({ me }: { me: Me }) {
             </span>
             <span className="art" aria-hidden="true">🗓️</span>
           </button>
-          <button className="otm-banner" onClick={() => go({ name: "otm" })}>
+          <button className="otm-banner" onClick={() => go({ name: "rating", tab: "otm" })}>
             <span className="e" aria-hidden="true">🏛</span>
             <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 1, textAlign: "left" }}>
               <b className="ellipsis">{t("gOtmTitle")}</b>
@@ -125,7 +126,7 @@ export default function Library({ me }: { me: Me }) {
         <button className="mini-tile" onClick={() => go({ name: "cards" })}>
           <span className="badge blue"><Icon name="cards" /></span>{t("cards")}
         </button>
-        <button className="mini-tile" onClick={() => go({ name: "profile" })}>
+        <button className="mini-tile" onClick={() => go({ name: "rating" })}>
           <span className="badge honey"><Icon name="trophy" /></span>{t("rating")}
         </button>
       </div>
@@ -153,7 +154,7 @@ export default function Library({ me }: { me: Me }) {
           )}
 
           <div className="lib-list">
-            {activeTab === "tests" && (tests.length ? tests.map((x) => <TestRow key={x.quiz_id} test={x} />) : <Empty searching={!!needle} />)}
+            {activeTab === "tests" && (tests.length ? tests.map((x) => <TestRow key={x.quiz_id} test={x} me={me} />) : <Empty searching={!!needle} />)}
             {activeTab === "cols" && (cols.length ? cols.map((c) => (
               <div key={c.id}>
                 <button className={`lib-row ${openCol === c.id ? "open" : ""}`} aria-expanded={openCol === c.id} onClick={() => setOpenCol(openCol === c.id ? null : c.id)}>
@@ -237,10 +238,11 @@ function ContinueCard({ test }: { test: LibraryTest }) {
   );
 }
 
-function TestRow({ test }: { test: LibraryTest }) {
+function TestRow({ test, me }: { test: LibraryTest; me: Me }) {
   const pct = test.total ? Math.min(100, Math.round((test.answered / test.total) * 100)) : 0;
   const done = !!test.finished_at || pct === 100;
   return (
+    <div className="lib-duo">
     <button className="lib-row" onClick={() => go({ name: "quiz", id: test.quiz_id })}>
       <Cover title={test.title} fallback="📘" />
       <span className="body">
@@ -257,6 +259,11 @@ function TestRow({ test }: { test: LibraryTest }) {
         <span className={`mini-ring ${pct ? "" : "zero"}`} style={{ ["--p" as string]: pct }} aria-label={`${pct}%`}><b className="num">{pct}</b></span>
       )}
     </button>
+    {test.total > 0 && (
+      <button className="duel-mini press" aria-label={t("duelOn", { title: test.title })} title={t("duelCta")}
+        onClick={() => startDuel(test.quiz_id, me)}><span aria-hidden="true">⚔️</span></button>
+    )}
+    </div>
   );
 }
 

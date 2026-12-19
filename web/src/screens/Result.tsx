@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { api } from "../api";
+import { api, type Me } from "../api";
+import { startDuel } from "../duel";
 import { t, duration } from "../i18n";
 import { go } from "../router";
 import { getLastResult } from "../store";
@@ -9,7 +10,7 @@ import { Icon, toast } from "../ui";
 // Up to this many questions the answer map shows numbered chips; above it, small squares.
 const NUMBERED_MAX = 60;
 
-export default function Result() {
+export default function Result({ me }: { me: Me }) {
   const r = getLastResult();
   useEffect(() => {
     if (!r) go({ name: "library" }, true);
@@ -37,6 +38,7 @@ export default function Result() {
 
   const share = () => r.quizId && shareQuiz(r.quizId, r.title);
   const toGroup = () => r.quizId && shareToGroup(r.quizId);
+  const duel = () => r.quizId && startDuel(r.quizId, me, { title: r.title, correct: r.correct, total: r.total });
 
   return (
     <div className="screen">
@@ -96,6 +98,16 @@ export default function Result() {
         {r.wrong > 0 && (
           <button className="btn btn-primary btn-lg btn-block" onClick={() => go({ name: "mistakes", quizId: r.quizId }, true)}>
             <span aria-hidden="true">🧠</span> {t("reviewMistakesN", { n: r.wrong })}
+          </button>
+        )}
+        {r.mode === "quiz" && r.quizId && (
+          <button className="duel-cta press" onClick={duel}>
+            <span className="e" aria-hidden="true">⚔️</span>
+            <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 1, textAlign: "left" }}>
+              <b>{t("duelCta")}</b>
+              <span className="ellipsis">{t("duelCtaSub", { a: r.correct, b: r.total })}</span>
+            </span>
+            <Icon name="send" />
           </button>
         )}
         {r.mode === "quiz" ? (

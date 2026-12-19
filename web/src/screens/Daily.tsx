@@ -81,7 +81,7 @@ export default function Daily() {
         </section>
         {g && g.ball_cap != null && <BallMeter today={g.ball_today || 0} cap={g.ball_cap} />}
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <button className="btn btn-primary btn-lg btn-block" onClick={() => go({ name: "otm" }, true)}>🏛 {t("gOtmTitle")}</button>
+          <button className="btn btn-primary btn-lg btn-block" onClick={() => go({ name: "rating", tab: "otm" }, true)}>🏛 {t("gOtmTitle")}</button>
           <button className="btn btn-secondary btn-lg btn-block" onClick={() => { setDone(false); setPos(0); }}>{t("gDailyReview")}</button>
           <button className="btn btn-secondary btn-lg btn-block" onClick={() => go({ name: "library" }, true)}>{t("gHome")}</button>
         </div>

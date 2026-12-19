@@ -11,7 +11,7 @@ type BackButton = { show(): void; hide(): void; onClick(cb: () => void): void; o
 
 type WebApp = {
   initData: string;
-  initDataUnsafe?: { user?: { id: number; first_name?: string; language_code?: string }; start_param?: string };
+  initDataUnsafe?: { user?: { id: number; first_name?: string; language_code?: string; photo_url?: string }; start_param?: string };
   ready(): void;
   expand(): void;
   close(): void;
@@ -116,4 +116,10 @@ export function shareQuiz(quizId: string, title: string): void {
 /** 👥 Add the bot to a group and run the quiz there (the bot's "Guruhga ulashish"). */
 export function shareToGroup(quizId: string): void {
   openTelegram(`https://t.me/${BOT_USERNAME}?startgroup=groupquiz_${quizId}`);
+}
+
+/** My Telegram photo (from the launch data; only https URLs from Telegram), or undefined. */
+export function myPhoto(): string | undefined {
+  const u = tg?.initDataUnsafe?.user?.photo_url;
+  return u && /^https:\/\/[a-z0-9.-]*t\.me\//i.test(u) ? u : undefined;
 }

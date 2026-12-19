@@ -165,6 +165,17 @@ def build_router(current_user: Callable) -> APIRouter:
                           "can_open": bool(r.get("is_me")) or not r.get("hidden")} for i, r in enumerate(rows)],
         }
 
+    @router.get("/otm/{uni_id}/avatars")
+    async def otm_avatars(uni_id: int, user: Dict = Depends(current_user)):
+        """🖼 Photos of a university's top students, keyed by `pos`. Hidden profiles: none."""
+        _guard()
+        import avatar
+        rows = await g._rpc("otm_students", {"p_university_id": uni_id, "p_user_id": user["id"],
+                                             "p_limit": STUDENTS}) or []
+        pairs = [(i, int(r["user_id"])) for i, r in enumerate(rows)
+                 if r.get("user_id") is not None and (r.get("is_me") or not r.get("hidden"))]
+        return {"items": await avatar.photos(user.get("_bot_token"), pairs)}
+
     @router.get("/otm/{uni_id}/player/{pos}")
     async def otm_player(uni_id: int, pos: int, name: str = "", user: Dict = Depends(current_user)):
         _guard()

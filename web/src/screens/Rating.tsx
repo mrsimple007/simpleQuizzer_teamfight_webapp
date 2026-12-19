@@ -11,7 +11,7 @@ import { api, ApiError, type LeaderRow, type Me, type Otm as OtmData, type OtmPa
 import { t, money, type TKey } from "../i18n";
 import { go, href, type RatingTab } from "../router";
 import { Icon, Spinner } from "../ui";
-import { GameAvatar, PlayerSheet, reloadGame, patchGame, useGame } from "../game";
+import { GameAvatar, PlayerSheet, initial, reloadGame, patchGame, useGame } from "../game";
 import { DuelCard } from "../DuelCard";
 import { OtmPanel, PickCta, StudentList, UniMark, UniPicker, weekRange } from "./Otm";
 
@@ -164,6 +164,10 @@ function Tile({ e, k, v, sub, on, onClick }: { e: string; k: TKey; v: string; su
 
 function Players({ board, me, onStale }: { board: LeaderRow[] | null; me: Me; onStale: () => void }) {
   const [card, setCard] = useState<{ pos: number; name: string } | null>(null);
+  const [photos, setPhotos] = useState<Record<string, string>>({});
+  useEffect(() => {                                   // 🖼 photos come after the board, never block it
+    if (board?.some((r) => r.pos != null)) api.boardAvatars().then((r) => setPhotos(r.items || {})).catch(() => {});
+  }, [board]);
   if (board === null) return <div className="empty"><Spinner /></div>;
   if (board.length === 0) return <div className="rt-panel"><div className="rt-empty"><span aria-hidden="true">👥</span><p>{t("lbEmpty")}</p></div><DuelCard /></div>;
 
@@ -177,7 +181,7 @@ function Players({ board, me, onStale }: { board: LeaderRow[] | null; me: Me; on
       <p className="label rt-note">{t("lbNote")}</p>
       <section className="otm-podium rt-podium" aria-label={t("gOtmTop3")}>
         {[top[1], top[0], top[2]].map((r, i) => r && (
-          <PlayerStep key={i} r={r} place={[2, 1, 3][i]} onClick={open(r)} />
+          <PlayerStep key={i} r={r} place={[2, 1, 3][i]} onClick={open(r)} photo={r.pos != null ? photos[r.pos] : undefined} />
         ))}
       </section>
       {rest.length > 0 && (
@@ -188,8 +192,8 @@ function Players({ board, me, onStale }: { board: LeaderRow[] | null; me: Me; on
               <>
                 <span className="r num">{r.rank}</span>
                 {r.level != null
-                  ? <GameAvatar letter={(r.first_name || "?")[0].toUpperCase()} level={r.level} frame={r.frame} size={34} ring={false} />
-                  : <span className="avatar" aria-hidden="true" style={{ width: 34, height: 34, fontSize: 15 }}>{(r.first_name || "?")[0].toUpperCase()}</span>}
+                  ? <GameAvatar letter={initial(r.first_name)} level={r.level} frame={r.frame} size={34} ring={false} photo={r.pos != null ? photos[r.pos] : undefined} />
+                  : <span className="avatar" aria-hidden="true" style={{ width: 34, height: 34, fontSize: 15 }}>{initial(r.first_name)}</span>}
                 <span className="who ellipsis">{r.first_name}{r.is_me ? ` (${t("lbYou")})` : ""}</span>
                 <span className="sc num">{t("correctN", { n: r.correct })}</span>
                 {r.can_open && <span className="muted" aria-hidden="true"><Icon name="chevron" /></span>}
@@ -222,13 +226,13 @@ function Players({ board, me, onStale }: { board: LeaderRow[] | null; me: Me; on
   );
 }
 
-function PlayerStep({ r, place, onClick }: { r: LeaderRow; place: number; onClick?: () => void }) {
-  const letter = (r.first_name || "?")[0].toUpperCase();
+function PlayerStep({ r, place, onClick, photo }: { r: LeaderRow; place: number; onClick?: () => void; photo?: string }) {
+  const letter = initial(r.first_name);
   const body = (
     <>
       <span className="medal" aria-hidden="true">{MEDALS[place - 1]}</span>
       {r.level != null
-        ? <GameAvatar letter={letter} level={r.level} frame={r.frame} size={place === 1 ? 50 : 40} ring={false} />
+        ? <GameAvatar letter={letter} level={r.level} frame={r.frame} size={place === 1 ? 50 : 40} ring={false} photo={photo} />
         : <span className="avatar" aria-hidden="true" style={{ width: 48, height: 48, fontSize: 20 }}>{letter}</span>}
       <span className="nm ellipsis">{r.first_name}{r.is_me ? ` (${t("lbYou")})` : ""}</span>
       <span className="block">

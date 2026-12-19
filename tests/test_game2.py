@@ -229,3 +229,18 @@ def test_no_ball_without_phase2(hooks, monkeypatch):
 def test_daily_public_and_caps():
     assert game.daily_public(SET[:1]) == [{"idx": 0, "question": SET[0]["question"], "options": SET[0]["options"]}]
     assert game.avt_cap(False) == 50 and game.avt_cap(True) == 100
+
+
+# ── 🖼 photos for a university's students ──
+
+def test_otm_avatars_skip_hidden_and_send_no_ids(client, monkeypatch):
+    import avatar
+    seen = {}
+
+    async def photos(token, pairs):
+        seen["pairs"] = list(pairs)
+        return {k: f"data:image/jpeg;base64,{uid}" for k, uid in seen["pairs"]}
+    monkeypatch.setattr(avatar, "photos", photos)
+    r = client.get("/api/game/otm/2/avatars").json()
+    assert seen["pairs"] == [(0, 777), (2, 42)]              # Jasur is hidden: no photo
+    assert set(r["items"]) == {"0", "2"}

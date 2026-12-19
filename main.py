@@ -186,6 +186,7 @@ def save_rooms_to_disk():
                 "state": "lobby",
                 "created_at": room.created_at,
                 "next_team_idx": room.next_team_idx,
+                "mode": room.mode,
                 "teams": {
                     tid: {
                         "team_id": t.team_id,
@@ -220,6 +221,7 @@ def load_rooms_from_disk():
                 state="lobby",
                 created_at=rd.get("created_at", now),
                 next_team_idx=rd.get("next_team_idx", 3),
+                mode=rd.get("mode") if rd.get("mode") in ROOM_MODES else "team",
             )
             for tid, td in rd.get("teams", {}).items():
                 room.teams[tid] = Team(
@@ -265,15 +267,31 @@ class Room:
     answers_open: bool = False
     created_at: float = field(default_factory=lambda: datetime.now(timezone.utc).timestamp())
     next_team_idx: int = 3
+    mode: str = "team"          # "team": pick a team; "duel": 1v1, sides given by the server
 
     def add_default_teams(self):
+        if self.mode == "duel":                     # ⚔️ two sides: the creator (blue) and the friend (red)
+            for tid, i in (("team_0", 1), ("team_1", 0)):
+                t = TEAM_TEMPLATES[i]
+                self.teams[tid] = Team(team_id=tid, name=t["name"], color=t["color"], emoji=t["emoji"])
+            return
         for i in range(3):
             t = TEAM_TEMPLATES[i]
             tid = f"team_{i}"
             self.teams[tid] = Team(team_id=tid, name=t["name"], color=t["color"], emoji=t["emoji"])
 
+    def duel_side(self, user_id: int) -> Optional[str]:
+        """A duel's side for this user: the creator's side, the friend's side, or None (full)."""
+        if user_id == self.creator_id:
+            return "team_0"
+        mine = self.players.get(user_id)
+        if mine:
+            return mine.team
+        taken = any(p.team == "team_1" for p in self.players.values() if p.user_id != self.creator_id)
+        return None if taken else "team_1"
+
     def add_team(self, custom_name: Optional[str] = None) -> Optional[Team]:
-        if len(self.teams) >= MAX_TEAMS:
+        if self.mode == "duel" or len(self.teams) >= MAX_TEAMS:
             return None
         used_colors = {team.color for team in self.teams.values()}
         chosen = None
@@ -340,10 +358,14 @@ async def cleanup_expired_rooms():
 
 # ==================== REST ENDPOINTS ====================
 
+ROOM_MODES = ("team", "duel")
+
+
 class CreateRoomRequest(BaseModel):
     quiz_id: str
     quiz_data: dict
     creator_id: int
+    mode: str = "team"
 
 @app.post("/api/create-room")
 async def create_room(request: CreateRoomRequest,
@@ -358,7 +380,7 @@ async def create_room(request: CreateRoomRequest,
 
     room_id = str(uuid.uuid4())[:8]
     room = Room(room_id=room_id, quiz_id=request.quiz_id, quiz_data=request.quiz_data,
-                creator_id=request.creator_id)
+                creator_id=request.creator_id, mode=request.mode if request.mode in ROOM_MODES else "team")
     room.add_default_teams()
     rooms[room_id] = room
     save_rooms_to_disk()
@@ -368,6 +390,7 @@ async def create_room(request: CreateRoomRequest,
 
 class AppBattleRequest(BaseModel):
     quiz_id: str
+    mode: str = "team"          # "duel": the mini app's ⚔️ buttons
 
 
 @app.post("/api/battle")
@@ -383,7 +406,8 @@ async def create_battle_from_app(body: AppBattleRequest, user: dict = Depends(ap
     quiz_data.update(questions=questions, title=library_api.title_of(row),
                      quiz_time=int(row.get("quiz_time") or quiz_data.get("quiz_time") or 30))
     room_id = str(uuid.uuid4())[:8]
-    room = Room(room_id=room_id, quiz_id=body.quiz_id, quiz_data=quiz_data, creator_id=int(user["id"]))
+    room = Room(room_id=room_id, quiz_id=body.quiz_id, quiz_data=quiz_data, creator_id=int(user["id"]),
+                mode=body.mode if body.mode in ROOM_MODES else "team")
     room.add_default_teams()
     rooms[room_id] = room
     save_rooms_to_disk()
@@ -400,6 +424,7 @@ async def get_room(room_id: str):
         "quiz_id": room.quiz_id,
         "quiz_title": room.quiz_data.get("title", "Quiz"),
         "state": room.state,
+        "mode": room.mode,
         "teams": room.teams_as_dict(),
         "total_questions": len(room.quiz_data.get("questions", [])),
         "quiz_time": room.quiz_data.get("quiz_time", 30),
@@ -430,6 +455,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
             "type": "room_state",
             "teams": room.teams_as_dict(),
             "state": room.state,
+            "mode": room.mode,
             "quiz_time": room.quiz_data.get("quiz_time", 30),
             "total_questions": len(room.quiz_data.get("questions", [])),
         })
@@ -484,7 +510,12 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                 if room.state != "lobby":
                     continue
                 team = data.get("team")
-                if team not in room.teams:
+                if room.mode == "duel":             # no picking: the server gives the side
+                    team = room.duel_side(user_id)
+                    if team is None:
+                        await websocket.send_json(_error("duel_full", "This duel already has two players"))
+                        continue
+                elif team not in room.teams:
                     team = next(iter(room.teams))
 
                 if user_id not in room.players:
@@ -674,6 +705,8 @@ async def finish_quiz(room_id: str):
             team_scores[player.team] += player.score
 
     winner_team = max(team_scores, key=team_scores.get) if team_scores else None
+    if winner_team and list(team_scores.values()).count(team_scores[winner_team]) > 1:
+        winner_team = None                          # a tie at the top: a draw, not the first team
     sorted_players = sorted(room.players.values(), key=lambda p: p.score, reverse=True)
 
     await broadcast(room_id, {

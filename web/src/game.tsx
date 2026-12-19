@@ -112,8 +112,15 @@ export function BadgeGrid({ badges }: { badges: GameBadge[] }) {
 
 // ── avatar with frame and level ring ──
 
-export function GameAvatar({ letter, level, into, need, frame, size = 56, ring = true }: {
+/** The first letter for an avatar: a whole character (emoji, 𝒦…), plain when Unicode has one. */
+export function initial(name?: string | null): string {
+  const ch = Array.from((name || "?").normalize("NFKC").trim())[0] || "?";
+  return ch.toUpperCase();
+}
+
+export function GameAvatar({ letter, level, into, need, frame, size = 56, ring = true, photo }: {
   letter: string; level?: number; into?: number; need?: number; frame?: number; size?: number; ring?: boolean;
+  photo?: string;                       // 🖼 a data URL or Telegram URL; the letter shows until it loads
 }) {
   const pct = need ? Math.min(1, Math.max(0, (into || 0) / need)) : 0;
   const showRing = ring && level != null;
@@ -126,7 +133,10 @@ export function GameAvatar({ letter, level, into, need, frame, size = 56, ring =
           {pct > 0 && <circle cx="18" cy="18" r="17" className="fg" pathLength={100} strokeDasharray={`${pct * 100},100`} />}
         </svg>
       )}
-      <span className="face" style={{ width: size, height: size, fontSize: size * 0.43 }} aria-hidden="true">{letter}</span>
+      <span className="face" style={{ width: size, height: size, fontSize: size * 0.43 }} aria-hidden="true">
+        {letter}
+        {photo && <img src={photo} alt="" loading="lazy" decoding="async" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
+      </span>
       {level != null && <span className="lv num">{level}</span>}
     </span>
   );
@@ -334,7 +344,7 @@ export function PlayerSheet({ pos, name, onClose, onStale, load, ball }: {
         {c && (
           <>
             <div className="pc-head">
-              <GameAvatar letter={(c.first_name || "?")[0].toUpperCase()} level={c.level} into={c.into} need={c.need} frame={c.frame} size={84} />
+              <GameAvatar letter={initial(c.first_name)} level={c.level} into={c.into} need={c.need} frame={c.frame} size={84} />
               <h2 className="ellipsis">{c.first_name}{c.is_me ? ` (${t("lbYou")})` : ""}</h2>
               <span className="dim num">#{c.rank} · {ball ? t("ballN", { n: c.correct }) : t("correctN", { n: c.correct })}</span>
               {c.frame > 0 && <span className="pc-frame">{t(("frame_" + c.frame) as TKey)}</span>}

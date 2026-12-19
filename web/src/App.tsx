@@ -3,6 +3,7 @@ import { api, ApiError, type Me } from "./api";
 import { setLang, t, money, type Lang, type TKey } from "./i18n";
 import { go, useRoute, type Route } from "./router";
 import { tg, setBackButton } from "./tg";
+import { initial } from "./game";
 import { Icon, ToastHost, Spinner, type IconName } from "./ui";
 import Library from "./screens/Library";
 import Create from "./screens/Create";
@@ -114,7 +115,7 @@ export default function App() {
         </nav>
         <div className="who">
           <span className="avatar" aria-hidden="true" style={{ width: 34, height: 34, fontSize: 15 }}>
-            {(me.first_name || "?")[0].toUpperCase()}
+            {initial(me.first_name)}
           </span>
           <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
             <span className="ellipsis" style={{ fontSize: 14 }}>{me.first_name}</span>

@@ -2,10 +2,10 @@ import { useEffect, useState } from "react";
 import { api, ApiError, type Me, type Profile as P } from "../api";
 import { t, money, shortDate } from "../i18n";
 import { go } from "../router";
-import { BOT_USERNAME, openTelegram } from "../tg";
+import { BOT_USERNAME, myPhoto, openTelegram } from "../tg";
 import { Icon, Spinner } from "../ui";
 import { DuelCard } from "../DuelCard";
-import { BadgeGrid, BallMeter, GameAvatar, GiftSheet, PrivacyRow, RemindRow, Shop, useGame } from "../game";
+import { BadgeGrid, BallMeter, GameAvatar, GiftSheet, PrivacyRow, RemindRow, Shop, initial, useGame } from "../game";
 
 // Sunday first, like Date.getDay(). Own names: webviews often lack Uzbek locale data.
 const DAYS: Record<string, string[]> = {
@@ -39,13 +39,13 @@ export default function Profile({ me }: { me: Me }) {
 
   const streak = g?.streak ?? p?.streak;      // the game's copy knows 🧊 frozen days
   const today = streak?.week[streak.week.length - 1]?.day;
-  const letter = (me.first_name || "?")[0].toUpperCase();
+  const letter = initial(me.first_name);
   const earned = g ? g.badges.filter((b) => b.earned).length : 0;
 
   return (
     <div className="page stagger">
       <header className="hello">
-        {g ? <GameAvatar letter={letter} level={g.level} into={g.into} need={g.need} frame={g.frame} />
+        {g ? <GameAvatar letter={letter} level={g.level} into={g.into} need={g.need} frame={g.frame} photo={myPhoto()} />
           : <span className="avatar" aria-hidden="true">{letter}</span>}
         <div className="hello-text">
           <span className="hello-hi">{t("profile")}</span>

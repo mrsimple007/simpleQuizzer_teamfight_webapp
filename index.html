@@ -127,6 +127,18 @@ button{font-family:inherit;color:inherit}
 .p-av{width:26px;height:26px;flex-shrink:0;background:var(--tc,var(--surf3));border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;color:var(--ink,#fff)}
 .no-p{font-size:13px;color:var(--text3);padding:6px 8px}
 .lobby-actions{display:flex;flex-direction:column;gap:10px}
+/* ⚔️ duel: no team picking, a "me vs opponent" stage */
+body.duel #area-sel,body.duel .lobby-actions .btn-secondary,body.duel .lobby-actions .btn-ghost{display:none!important}
+body.duel .teams-grid{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px}
+.dv-side{display:flex;flex-direction:column;align-items:center;gap:8px;padding:18px 8px 16px;border-radius:var(--r-card);background:var(--surf);border:2px solid color-mix(in srgb,var(--tc) 55%,transparent);box-shadow:0 4px 0 var(--edge);min-width:0}
+.dv-side.me{box-shadow:0 4px 0 var(--edge),inset 0 0 0 2px rgba(255,185,56,.45)}
+.dv-av{width:64px;height:64px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:900;background:var(--tc);color:var(--ink,#fff);box-shadow:0 4px 0 rgba(0,0,0,.25)}
+.dv-name{max-width:100%;font-size:16px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dv-sub{font-size:12.5px;font-weight:800;color:var(--text3)}
+.dv-side.wait .dv-av{background:var(--surf2);color:var(--text3);border:2px dashed var(--line2);box-shadow:none;animation:dvpulse 1.6s ease-in-out infinite}
+@keyframes dvpulse{50%{transform:scale(.92);opacity:.6}}
+.dv-vs{font-size:26px;font-weight:900;color:var(--accent);text-shadow:0 3px 0 rgba(0,0,0,.35)}
+@media (prefers-reduced-motion:reduce){.dv-side.wait .dv-av{animation:none}}
 .lobby-actions .btn-primary{margin-top:14px;height:56px;font-size:17px}
 
 /* COUNTDOWN */
@@ -433,6 +445,22 @@ const BOT_URL = `https://t.me/${BOT_USERNAME}`;
 // ── i18n ──
 const I18N = {
     en: {
+        duelKicker: "⚔️ 1v1 duel",
+        duelOpp: "Opponent",
+        duelOppSub: "waiting…",
+        duelLobby: "Duel",
+        duelWaiting: "Waiting for your opponent",
+        duelInviteTitle: "Challenge a friend",
+        duelInviteText: "Send the link: your friend opens the bot and lands right here",
+        duelStep2: "Your friend opens the link",
+        duelStep3: "Start when they're in: fastest right answer wins",
+        duelVs: "VS",
+        duelWin: "{name} wins!",
+        duelStart: "Start the duel",
+        duel_full: "This duel already has two players",
+        duelShareText: "⚔️ I challenge you to a duel: {title}",
+        duelYou: "You",
+        duelHost: "Waiting for {name} to start",
         loading: "Loading room…",
         connError: "Connection lost",
         roomEndedHint: "The room may have expired or ended. Go back to the bot and create a new battle room.",
@@ -506,6 +534,22 @@ const I18N = {
         correctAns: "Correct answer",
     },
     ru: {
+        duelKicker: "⚔️ Дуэль 1 на 1",
+        duelOpp: "Соперник",
+        duelOppSub: "ждём…",
+        duelLobby: "Дуэль",
+        duelWaiting: "Ждём соперника",
+        duelInviteTitle: "Вызовите друга",
+        duelInviteText: "Отправьте ссылку: друг откроет бота и попадёт прямо сюда",
+        duelStep2: "Друг открывает ссылку",
+        duelStep3: "Начинайте, когда он зайдёт: побеждает самый быстрый верный ответ",
+        duelVs: "VS",
+        duelWin: "{name} побеждает!",
+        duelStart: "Начать дуэль",
+        duel_full: "В этой дуэли уже двое",
+        duelShareText: "⚔️ Вызываю тебя на дуэль: {title}",
+        duelYou: "Вы",
+        duelHost: "Ждём, когда {name} начнёт",
         loading: "Загружаем комнату…",
         connError: "Соединение потеряно",
         roomEndedHint: "Комната могла истечь или завершиться. Вернитесь в бот и создайте новую комнату.",
@@ -579,6 +623,22 @@ const I18N = {
         correctAns: "Правильный ответ",
     },
     uz: {
+        duelKicker: "⚔️ 1 ga 1 duel",
+        duelOpp: "Raqib",
+        duelOppSub: "kutilmoqda…",
+        duelLobby: "Duel",
+        duelWaiting: "Raqib kutilmoqda",
+        duelInviteTitle: "Do'stingizni chaqiring",
+        duelInviteText: "Havolani yuboring: do'stingiz botni ochadi va shu yerga tushadi",
+        duelStep2: "Do'stingiz havolani ochadi",
+        duelStep3: "U kirgach boshlang: eng tez to'g'ri javob yutadi",
+        duelVs: "VS",
+        duelWin: "{name} g'olib!",
+        duelStart: "Duelni boshlash",
+        duel_full: "Bu duelda allaqachon ikki o'yinchi bor",
+        duelShareText: "⚔️ Seni duelga chaqiraman: {title}",
+        duelYou: "Siz",
+        duelHost: "{name} boshlashini kutyapmiz",
         loading: "Xona yuklanmoqda…",
         connError: "Aloqa uzildi",
         roomEndedHint: "Xona muddati tugagan yoki yakunlangan bo'lishi mumkin. Botga qayting va yangi jang xonasini yarating.",
@@ -712,7 +772,7 @@ try { tg?.setHeaderColor?.("#161c23"); tg?.setBackgroundColor?.("#161c23"); } ca
 const S = {
     roomId:null, ws:null,
     userId:null, firstName:null, username:null, isOwner:false,
-    myTeam:null, teams:{}, teamScores:{},
+    myTeam:null, teams:{}, teamScores:{}, mode:"team",
     curQ:null, timerInt:null, answered:false,
     myAnswerIdx:null,
     pendingAnswers: [],
@@ -754,6 +814,7 @@ async function init(){
         if(d.error){ showErr(t("roomNotFound"), true); return; }
 
         document.getElementById("quiz-title").textContent = d.quiz_title || "Quiz battle";
+        setMode(d.mode);
         renderRoomCode(S.roomId);
         document.getElementById("q-count").textContent = d.total_questions || "—";
         S.quizTitle = d.quiz_title || "";
@@ -798,12 +859,14 @@ function send(d){ if(S.ws?.readyState === WebSocket.OPEN) S.ws.send(JSON.stringi
 function handleMsg(d){
     switch(d.type){
         case "room_state":
+            if(d.mode) setMode(d.mode);
             if(d.teams) S.teams = d.teams;
             if(d.quiz_time) { document.getElementById("q-time").textContent = d.quiz_time; }
             renderTeams(); updateStart(); showState("s-lobby"); break;
 
         case "auth_ok":
             S.userId = d.user_id; S.isOwner = !!d.is_owner;
+            if(S.mode === "duel") joinDuel();      // no picking: the server gives the side
             renderTeams(); updateStart(); break;
 
         case "auth_error":
@@ -847,7 +910,46 @@ function handleMsg(d){
 // ══════════════════════════════════════════
 //  TEAM RENDERING
 // ══════════════════════════════════════════
+/** "team" (default) or "duel": a duel hides team picking and shows "me vs opponent". */
+function setMode(mode){
+    S.mode = mode === "duel" ? "duel" : "team";
+    document.body.classList.toggle("duel", S.mode === "duel");
+    if(S.mode !== "duel") return;
+    const map = {battleKicker:"duelKicker", inviteTitle:"duelInviteTitle", inviteText:"duelInviteText",
+                 inviteStep2:"duelStep2", inviteStep3:"duelStep3", battleLobby:"duelLobby"};
+    for(const [from, to] of Object.entries(map))
+        document.querySelectorAll(`[data-i18n="${from}"]`).forEach(n => { n.dataset.i18n = to; n.textContent = t(to); });
+}
+function joinDuel(){
+    if(S.joinedDuel) return;
+    S.joinedDuel = true;
+    send({type:"join", user_id:S.userId, username:S.username, first_name:S.firstName});
+    el("area-sel").style.display = "none";
+    el("area-lobby").style.display = "block";
+}
+function duelPlayer(tid){ return ((S.teams[tid] || {}).players || [])[0] || null; }
+function renderDuel(){
+    const total = ["team_0","team_1"].reduce((n, tid) => n + (duelPlayer(tid) ? 1 : 0), 0);
+    setText("pc1", total); setText("pc2", total);
+    const side = tid => {
+        const team = S.teams[tid] || {color:"#71717a"};
+        const p = duelPlayer(tid);
+        const me = p && p.user_id === S.userId;
+        const style = `--tc:${esc(team.color)};--ink:${inkOn(team.color)}`;
+        if(!p) return `<div class="dv-side wait" style="${style}"><div class="dv-av">?</div>
+            <div class="dv-name">${esc(t("duelOpp"))}</div><div class="dv-sub">${esc(t("duelOppSub"))}</div></div>`;
+        return `<div class="dv-side ${me ? "me" : ""}" style="${style}"><div class="dv-av">${esc(initial(p.first_name))}</div>
+            <div class="dv-name">${esc(p.first_name)}</div><div class="dv-sub">${me ? esc(t("duelYou")) : "&nbsp;"}</div></div>`;
+    };
+    el("teams-grid").innerHTML = side("team_0") + `<div class="dv-vs">${esc(t("duelVs"))}</div>` + side("team_1");
+}
+/** First letter for an avatar: the whole character (emoji, 𝒦…), plain when Unicode has one. */
+function initial(name){
+    const ch = Array.from(String(name || "?").normalize("NFKC").trim())[0] || "?";
+    return ch.toUpperCase();
+}
 function renderTeams(){
+    if(S.mode === "duel"){ renderDuel(); return; }
     const ids = Object.keys(S.teams);
     let total = 0;
     for(const t2 of Object.values(S.teams)) total += (t2.players||[]).length;
@@ -876,7 +978,7 @@ function renderTeams(){
         const playerChips = pl.length === 0
             ? `<div class="no-p">—</div>`
             : pl.map(p => `<div class="p-chip ${p.user_id===S.userId?"me":""}">
-                <div class="p-av">${esc((p.first_name||"?")[0].toUpperCase())}</div>
+                <div class="p-av">${esc(initial(p.first_name))}</div>
                 <span>${esc(p.first_name)}${p.user_id===S.userId?` <em>· ${t('you')}</em>`:""}</span>
               </div>`).join("");
         const c = document.createElement("div");
@@ -937,12 +1039,14 @@ function updateStart(){
     }
     if(!S.isOwner){
         btn.disabled = true;
-        btn.textContent = t("waitingHost");
+        const host = S.mode === "duel" ? duelPlayer("team_0") : null;
+        btn.textContent = host ? t("duelHost", {name: host.first_name}) : t("waitingHost");
         return;
     }
     const ok = total >= 2 && withP >= 2;
     btn.disabled = !ok;
-    btn.textContent = ok ? t("startBattle") : t("waitingMin", {n: total});
+    if(S.mode === "duel") btn.textContent = ok ? t("duelStart") : t("duelWaiting");
+    else btn.textContent = ok ? t("startBattle") : t("waitingMin", {n: total});
 }
 
 function startGame(){ if(S.isOwner) send({type:"start_game"}); }
@@ -1203,7 +1307,10 @@ function showFin(d){
     showState("s-fin");
 
     const wt = S.teams[d.winner_team];
-    setText("win-txt", wt ? t("winner", {name: teamName(wt)}) : t("draw"));
+    // a duel's side is one person: name them, not the shirt colour
+    const sideName = (tid, team) => S.mode === "duel"
+        ? ((((d.teams || S.teams)[tid] || {}).players || [])[0]?.first_name || teamName(team)) : teamName(team);
+    setText("win-txt", wt ? (S.mode === "duel" ? t("duelWin", {name: sideName(d.winner_team, wt)}) : t("winner", {name: teamName(wt)})) : t("draw"));
     el("win-bib").innerHTML = wt ? bib(wt.color, "lg") : "";
 
     const fs = el("fin-scores"); fs.innerHTML = "";
@@ -1212,7 +1319,7 @@ function showFin(d){
         const e2 = document.createElement("div");
         e2.className = "fin-sc" + (tid === d.winner_team ? " winner" : "");
         e2.style.setProperty("--tc", team.color);
-        e2.innerHTML = `<div class="fin-name">${bib(team.color)}<span>${esc(teamName(team))}</span></div><div class="fin-pts">${score}</div>`;
+        e2.innerHTML = `<div class="fin-name">${bib(team.color)}<span>${esc(sideName(tid, team))}</span></div><div class="fin-pts">${score}</div>`;
         fs.appendChild(e2);
     }
 
@@ -1727,7 +1834,7 @@ function setupInvite(quizId){
 }
 function shareInvite(){
     if(!S.inviteLink) return;
-    const text = t("shareText", {title: S.quizTitle || ""});
+    const text = t(S.mode === "duel" ? "duelShareText" : "shareText", {title: S.quizTitle || ""});
     const url = `https://t.me/share/url?url=${encodeURIComponent(S.inviteLink)}&text=${encodeURIComponent(text)}`;
     try { tg?.HapticFeedback?.impactOccurred?.("light"); } catch(e) {}
     if(tg?.openTelegramLink) tg.openTelegramLink(url);

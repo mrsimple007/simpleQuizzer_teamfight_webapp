@@ -31,7 +31,7 @@ export async function startDuel(quizId: string, me: Me, score?: DuelScore): Prom
   busy = true;
   haptic.select();
   try {
-    const { room_id } = await api.battle(quizId);
+    const { room_id } = await api.battle(quizId, "duel");      // 1v1: no team picking
     const link = joinLink(room_id, quizId);
     openTelegram(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(duelText(score))}`);
     const q = new URLSearchParams({ room: room_id, bot: BOT_USERNAME, from: "app" });

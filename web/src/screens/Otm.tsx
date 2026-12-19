@@ -8,7 +8,7 @@ import { t, shortDate, money, type TKey } from "../i18n";
 import { go } from "../router";
 import { confirmDialog, haptic } from "../tg";
 import { Icon, Spinner, toast } from "../ui";
-import { BallMeter, GameAvatar, PlayerSheet, patchGame, reloadGame } from "../game";
+import { BallMeter, GameAvatar, PlayerSheet, initial, patchGame, reloadGame } from "../game";
 
 const KINDS = ["Davlat", "Xususiy", "Filial", "Boshqa"] as const;
 const CHANGE_DAYS = 30;
@@ -287,6 +287,10 @@ export function OtmUni({ id }: { id: number }) {
 /** A university's students this week: framed avatars, ball, cards that open. */
 export function StudentList({ id, students, onStale }: { id: number; students: OtmStudent[]; onStale: () => void }) {
   const [card, setCard] = useState<{ pos: number; name: string } | null>(null);
+  const [photos, setPhotos] = useState<Record<string, string>>({});
+  useEffect(() => {                                   // 🖼 photos come after the list, never block it
+    if (students.length) api.otmAvatars(id).then((r) => setPhotos(r.items || {})).catch(() => {});
+  }, [id, students]);
   if (!students.length) return <div className="rt-empty"><span aria-hidden="true">🎓</span><p>{t("gOtmNoStudents")}</p></div>;
   return (
     <>
@@ -295,7 +299,7 @@ export function StudentList({ id, students, onStale }: { id: number; students: O
           const inner = (
             <>
               <span className={`r num ${s.rank <= 3 ? "medal" : ""}`}>{s.rank <= 3 ? ["🥇", "🥈", "🥉"][s.rank - 1] : s.rank}</span>
-              <GameAvatar letter={(s.first_name || "?")[0].toUpperCase()} level={s.level} frame={s.frame} size={34} ring={false} />
+              <GameAvatar letter={initial(s.first_name)} level={s.level} frame={s.frame} size={34} ring={false} photo={photos[s.pos]} />
               <span className="who ellipsis">{s.first_name}{s.is_me ? ` (${t("lbYou")})` : ""}</span>
               <span className="sc num" style={{ color: "var(--accent)" }}>{t("ballN", { n: s.ball })}</span>
               {s.can_open && <span className="muted" aria-hidden="true"><Icon name="chevron" /></span>}

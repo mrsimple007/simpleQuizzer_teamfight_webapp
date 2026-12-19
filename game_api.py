@@ -345,6 +345,15 @@ def build_router(current_user: Callable) -> APIRouter:
         hidden = await _rpc("game_set_hidden", {"p_user_id": user["id"], "p_hidden": body.hidden})
         return {"hidden": bool(hidden)}
 
+    @router.get("/avatars")
+    async def board_avatars(user: Dict = Depends(current_user)):
+        """🖼 Photos for this week's board, keyed by `pos` (avatar.py). Hidden profiles: none."""
+        _guard()
+        import avatar
+        rows = await week_board(user["id"], prof.LEADERBOARD_SIZE)
+        pairs = [(i, int(r["user_id"])) for i, r in enumerate(rows) if r.get("is_me") or not r.get("hidden")]
+        return {"items": await avatar.photos(user.get("_bot_token"), pairs)}
+
     @router.get("/player/{pos}")
     async def player(pos: int, name: str = "", user: Dict = Depends(current_user)):
         """Card of a player on this week's rating (and only of one: no lookup by id).

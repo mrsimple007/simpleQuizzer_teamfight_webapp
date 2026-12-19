@@ -4,7 +4,8 @@ import { t, money, shortDate, greeting } from "../i18n";
 import { go } from "../router";
 import { startDuel } from "../duel";
 import { Icon } from "../ui";
-import { GameAvatar, GameBar, GiftSheet, useAutoGift, useGame } from "../game";
+import { GameAvatar, GameBar, GiftSheet, initial, useAutoGift, useGame } from "../game";
+import { myPhoto } from "../tg";
 
 type Tab = "tests" | "cols" | "miss";
 
@@ -40,10 +41,10 @@ export default function Library({ me }: { me: Me }) {
       <header className="hello">
         {g ? (
           <button className="gav-btn" onClick={() => go({ name: "profile" })} aria-label={t("profile")}>
-            <GameAvatar letter={(me.first_name || "?")[0].toUpperCase()} level={g.level} into={g.into} need={g.need} frame={g.frame} />
+            <GameAvatar letter={initial(me.first_name)} level={g.level} into={g.into} need={g.need} frame={g.frame} photo={myPhoto()} />
           </button>
         ) : (
-          <span className="avatar" aria-hidden="true">{(me.first_name || "?")[0].toUpperCase()}</span>
+          <span className="avatar" aria-hidden="true">{initial(me.first_name)}</span>
         )}
         <div className="hello-text">
           <span className="hello-hi">{greeting()} 👋</span>

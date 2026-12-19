@@ -149,7 +149,7 @@ export const api = {
     call<{ job_id: string }>("POST", `/split/${encodeURIComponent(id)}/confirm`, body),
   splitToAi: (id: string, body: { questions: number; lang: string; quiz_time: number }) =>
     call<{ job_id: string }>("POST", `/split/${encodeURIComponent(id)}/ai`, body),
-  battle: (quiz_id: string) => call<{ room_id: string }>("POST", "/battle", { quiz_id }),
+  battle: (quiz_id: string, mode: "team" | "duel" = "team") => call<{ room_id: string }>("POST", "/battle", { quiz_id, mode }),
   createQuiz: (body: { title: string; quiz_time: number; questions: { question: string; options: string[]; correct: number }[] }) =>
     call<{ id: string; questions: number }>("POST", "/quizzes", body),
   avtotest: (lang: string) => call<Avtotest>("GET", `/avtotest?lang=${encodeURIComponent(lang)}`),
@@ -162,6 +162,9 @@ export const api = {
   gift: () => call<GiftResult>("POST", "/game/gift"),
   buy: (item: string) => call<{ ok: true; stars: number }>("POST", "/game/buy", { item }),
   player: (pos: number, name: string) => call<PlayerCard>("GET", `/game/player/${pos}?name=${encodeURIComponent(name)}`),
+  // 🖼 profile photos of the board / a university's students, keyed by pos (no photo: no key)
+  boardAvatars: () => call<{ items: Record<string, string> }>("GET", "/game/avatars"),
+  otmAvatars: (id: number) => call<{ items: Record<string, string> }>("GET", `/game/otm/${id}/avatars`),
   privacy: (hidden: boolean) => call<{ hidden: boolean }>("POST", "/game/privacy", { hidden }),
   wearFrame: (frame: number) => call<{ ok: true; frame: number }>("POST", "/game/frame", { frame }),
   universities: () => call<{ items: University[] }>("GET", "/game/universities"),

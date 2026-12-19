@@ -906,3 +906,6 @@ button.rt-tile:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ed
   background: var(--coral); box-shadow: 0 4px 0 var(--coral-edge); }
 .duel-mini span { width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #fff3ef; }
 .duel-mini:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--coral-edge); }
+/* 🖼 profile photo over the letter (the letter stays if the photo fails) */
+.gav .face { overflow: hidden; }
+.gav .face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }

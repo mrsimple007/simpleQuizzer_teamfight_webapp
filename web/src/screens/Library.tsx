@@ -3,6 +3,7 @@ import { api, ApiError, type Library as Lib, type LibraryTest, type Me, type Qui
 import { t, money, shortDate, greeting } from "../i18n";
 import { go } from "../router";
 import { Icon } from "../ui";
+import { GameAvatar, GameBar, GiftSheet, useAutoGift, useGame } from "../game";
 
 type Tab = "tests" | "cols" | "miss";
 
@@ -13,6 +14,8 @@ export default function Library({ me }: { me: Me }) {
   const [q, setQ] = useState("");
   const [openCol, setOpenCol] = useState<string | null>(null);
   const [streak, setStreak] = useState<Streak | null>(null);
+  const g = useGame();                        // null: game switched off on the server
+  const [giftOpen, openGift, closeGift] = useAutoGift(g);
 
   const activeTab: Tab = tab ?? (lib && lib.collections.length ? "cols" : "tests");
 
@@ -21,7 +24,9 @@ export default function Library({ me }: { me: Me }) {
     api.library().then(setLib).catch((e: ApiError) => setErr(e.status === 0 ? t("offline") : t("loadError")));
   };
   useEffect(load, []);
-  useEffect(() => { api.profile().then((p) => setStreak(p.streak)).catch(() => {}); }, []);
+  useEffect(() => {   // the game state already carries the streak
+    if (g === null) api.profile().then((p) => setStreak(p.streak)).catch(() => {});
+  }, [g === null]);
 
   const needle = q.trim().toLocaleLowerCase();
   const match = (title: string) => !needle || title.toLocaleLowerCase().includes(needle);
@@ -32,19 +37,28 @@ export default function Library({ me }: { me: Me }) {
   return (
     <div className="page stagger">
       <header className="hello">
-        <span className="avatar" aria-hidden="true">{(me.first_name || "?")[0].toUpperCase()}</span>
+        {g ? (
+          <button className="gav-btn" onClick={() => go({ name: "profile" })} aria-label={t("profile")}>
+            <GameAvatar letter={(me.first_name || "?")[0].toUpperCase()} level={g.level} into={g.into} need={g.need} frame={g.frame} />
+          </button>
+        ) : (
+          <span className="avatar" aria-hidden="true">{(me.first_name || "?")[0].toUpperCase()}</span>
+        )}
         <div className="hello-text">
           <span className="hello-hi">{greeting()} 👋</span>
           <h1 className="hello-name ellipsis">{me.first_name || t("library")}</h1>
         </div>
         <span className="hello-side">
-          {streak && (
+          {!g && streak && (
             <button className={`streak-pill num ${streak.today ? "" : "cold"}`} onClick={() => go({ name: "profile" })}
               aria-label={`${t("streak")}: ${t("streakDays", { n: streak.current })}`}>🔥 {streak.current}</button>
           )}
           <span className="balance num">{money(me.balance_uzs)}</span>
         </span>
       </header>
+
+      {g && <GameBar g={g} onOpen={() => go({ name: "profile" })} onGift={openGift} />}
+      {g && giftOpen && <GiftSheet g={g} onClose={closeGift} />}
 
       {err && (
         <div className="card pad" style={{ display: "flex", alignItems: "center", gap: 12 }}>

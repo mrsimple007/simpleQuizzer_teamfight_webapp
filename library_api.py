@@ -363,6 +363,9 @@ def build_router(current_user: Callable) -> APIRouter:
                        .eq("user_id", str(user["id"])).limit(1).execute())
         row = r.data[0] if r.data else {}
         lang = row.get("language") or user["language_code"][:2] or "uz"
+        if row:
+            import game_api
+            game_api.app_opened(user["id"])
         return {"id": user["id"], "first_name": user["first_name"] or str(row.get("first_name") or "")[:64],
                 "language": lang if lang in ("uz", "ru", "en") else "uz",
                 "balance_uzs": int((row.get("balance") or 0) // 100),
@@ -441,9 +444,9 @@ def build_router(current_user: Callable) -> APIRouter:
             added = (await _run(lambda: _sb().rpc("record_quiz_answer", {
                 "p_user_id": uid, "p_quiz_id": quiz_id, "p_q_idx": body.idx, "p_choice": choice,
                 "p_correct": is_correct, "p_next_idx": pos}).execute())).data
-            if added:      # 🔥 streak / 🏆 board: each answer once (profile_api)
-                from profile_api import bump_activity_later
-                bump_activity_later(uid, 1, 1 if is_correct else 0)
+            if added:      # 🔥 streak / 🏆 board / 🎮 XP: each answer once (game_api, profile_api)
+                import game_api
+                game_api.answer_later(uid, is_correct)
             if added and not is_correct:
                 try:
                     await _run(lambda: _sb().rpc("record_quiz_mistake", {
@@ -474,6 +477,11 @@ def build_router(current_user: Callable) -> APIRouter:
                 "first_name": user["first_name"] or "Anonymous", "score": progress["correct"],
                 "total_questions": total, "time_spent": body.time_spent}).execute())
             _avtotest_event(row, uid, "finish", score=progress["correct"], total=total)
+            import game_api
+            from avtotest_api import exam_passed, meta_of
+            meta = meta_of(row) or {}
+            game_api.finish_later(uid, progress["correct"], total,
+                                  bool(meta.get("exam")) and exam_passed(progress["correct"], total))
         return {"correct": progress["correct"], "wrong": progress["wrong"],
                 "skipped": max(0, total - progress["correct"] - progress["wrong"]), "total": total,
                 "saved": bool(upd.data)}
@@ -532,8 +540,11 @@ def build_router(current_user: Callable) -> APIRouter:
 
         async def save():
             if is_correct:   # same as the bot's review: answered right, it leaves the list
-                await _run(lambda: _sb().table("quiz_mistakes_simplequiz").delete().eq("user_id", uid)
-                           .eq("quiz_id", body.quiz_id).eq("q_key", body.q_key).execute())
+                gone = await _run(lambda: _sb().table("quiz_mistakes_simplequiz").delete().eq("user_id", uid)
+                                  .eq("quiz_id", body.quiz_id).eq("q_key", body.q_key).execute())
+                if gone.data:   # a double tap deletes nothing the second time: counted once
+                    import game_api
+                    game_api.mistake_fixed_later(uid)
             else:
                 await _run(lambda: _sb().rpc("record_quiz_mistake", {
                     "p_user_id": uid, "p_quiz_id": body.quiz_id, "p_q_key": body.q_key,
@@ -572,6 +583,8 @@ def build_router(current_user: Callable) -> APIRouter:
             "id": quiz_id, "user_id": uid, "quiz_data": quiz_data, "title": title, "summary": "",
             "language": r.data[0].get("language") or "uz", "quiz_time": body.quiz_time,
             "num_questions": len(questions), "author": author}).execute())
+        import game_api
+        game_api.created_later(uid)
         return {"id": quiz_id, "questions": len(questions)}
 
     # ── Yaratish ──────────────────────────────────────────────────────────────────────

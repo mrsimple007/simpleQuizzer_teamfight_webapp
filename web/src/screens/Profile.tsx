@@ -4,6 +4,7 @@ import { t, money, shortDate } from "../i18n";
 import { go } from "../router";
 import { BOT_USERNAME, openTelegram } from "../tg";
 import { Icon, Spinner } from "../ui";
+import { BadgeGrid, GameAvatar, GiftSheet, PlayerSheet, PrivacyRow, Shop, useGame } from "../game";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 
@@ -24,11 +25,15 @@ export default function Profile({ me }: { me: Me }) {
   const [p, setP] = useState<P | null>(null);
   const [board, setBoard] = useState<LeaderRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const g = useGame();
+  const [giftOpen, setGiftOpen] = useState(false);
+  const [card, setCard] = useState<{ pos: number; name: string } | null>(null);
 
+  const loadBoard = () => { api.leaderboard().then((b) => setBoard(b.rows)).catch(() => setBoard([])); };
   const load = () => {
     setErr(null);
     api.profile().then(setP).catch((e: ApiError) => setErr(e.status === 0 ? t("offline") : t("loadError")));
-    api.leaderboard().then((b) => setBoard(b.rows)).catch(() => setBoard([]));
+    loadBoard();
   };
   useEffect(load, []);
 
@@ -37,12 +42,16 @@ export default function Profile({ me }: { me: Me }) {
     openTelegram(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(t("inviteText"))}`);
   };
 
-  const today = p?.streak.week[p.streak.week.length - 1]?.day;
+  const streak = g?.streak ?? p?.streak;      // the game's copy knows 🧊 frozen days
+  const today = streak?.week[streak.week.length - 1]?.day;
+  const letter = (me.first_name || "?")[0].toUpperCase();
+  const earned = g ? g.badges.filter((b) => b.earned).length : 0;
 
   return (
     <div className="page stagger">
       <header className="hello">
-        <span className="avatar" aria-hidden="true">{(me.first_name || "?")[0].toUpperCase()}</span>
+        {g ? <GameAvatar letter={letter} level={g.level} into={g.into} need={g.need} frame={g.frame} />
+          : <span className="avatar" aria-hidden="true">{letter}</span>}
         <div className="hello-text">
           <span className="hello-hi">{t("profile")}</span>
           <h1 className="hello-name ellipsis">{me.first_name || "—"}</h1>
@@ -58,30 +67,53 @@ export default function Profile({ me }: { me: Me }) {
       )}
       {!p && !err && <div className="empty"><Spinner /></div>}
 
-      {p && (
+      {p && streak && (
         <section className="streak-card" aria-label={t("streak")}>
           <div className="big">
             <span className="fl" aria-hidden="true">🔥</span>
             <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-              <span className="n num">{t("streakDays", { n: p.streak.current })}</span>
-              <span className="sub">{t("streak")} · {t("bestN", { n: p.streak.best })}</span>
+              <span className="n num">{t("streakDays", { n: streak.current })}</span>
+              <span className="sub">{t("streak")} · {t("bestN", { n: streak.best })}</span>
             </span>
           </div>
           <div className="week">
-            {p.streak.week.map((d) => (
+            {streak.week.map((d) => (
               <span key={d.day} className="d">
-                <span className={`dot ${d.active ? "on" : ""} ${d.day === today ? "today" : ""}`} aria-label={d.day + (d.active ? " ✓" : "")}>
-                  {d.active ? "🔥" : ""}
+                <span className={`dot ${d.active ? "on" : ""} ${d.frozen ? "ice" : ""} ${d.day === today ? "today" : ""}`}
+                  aria-label={d.day + (d.active ? " ✓" : d.frozen ? " " + t("gFrozenDay") : "")}>
+                  {d.active ? "🔥" : d.frozen ? "🧊" : ""}
                 </span>
                 {weekday(d.day)}
               </span>
             ))}
           </div>
           <span className="sub">
-            {p.streak.today ? `✓ ${t("streakDone")}` : p.streak.current ? t("streakKeep") : t("streakStart")}
+            {streak.today ? `✓ ${t("streakDone")}` : streak.current ? t("streakKeep") : t("streakStart")}
+            {g && g.freezes > 0 ? ` · 🧊 ${g.freezes}` : ""}
           </span>
         </section>
       )}
+
+      {g && (
+        <section className="lvl-card" aria-label={t("gLevelN", { n: g.level })}>
+          <div className="top">
+            <span className="big num">{t("gLv")} {g.level}</span>
+            <span className="stars num">⭐ {money(g.stars)}</span>
+          </div>
+          <div className="track" role="progressbar" aria-valuemin={0} aria-valuemax={g.need} aria-valuenow={g.into}>
+            <span className="fill" style={{ width: (g.need ? (g.into / g.need) * 100 : 0) + "%" }} />
+          </div>
+          <div className="foot">
+            <span className="num">{t("gXpOf", { a: g.into, b: g.need })}</span>
+            <span>{t("gToNext", { n: Math.max(0, g.need - g.into) })}</span>
+          </div>
+          <span className="note">{t("gStarsNote")}</span>
+          {!g.gift.claimed_today && (
+            <button className="btn btn-primary press" onClick={() => setGiftOpen(true)}>🎁 {t("gGiftOpen")}</button>
+          )}
+        </section>
+      )}
+      {g && giftOpen && <GiftSheet g={g} onClose={() => setGiftOpen(false)} />}
 
       {p && (
         <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -92,6 +124,16 @@ export default function Profile({ me }: { me: Me }) {
             <div className="stat"><span className="v num">{p.totals.attempts}</span><span className="k">{t("statsQuizzes")}</span></div>
             <div className="stat"><span className="v num">{p.totals.created}</span><span className="k">{t("statsCreated")}</span></div>
           </div>
+        </section>
+      )}
+
+      {g && (
+        <section style={{ display: "flex", flexDirection: "column", gap: 12 }} id="badges">
+          <div className="section-title">
+            <h2>🏅 {t("gBadges")}</h2>
+            <span className="label num">{earned} / {g.badges.length}</span>
+          </div>
+          <BadgeGrid badges={g.badges} />
         </section>
       )}
 
@@ -107,16 +149,41 @@ export default function Profile({ me }: { me: Me }) {
             {board.map((r, i) => (
               <div key={i}>
                 {i > 0 && r.rank > board[i - 1].rank + 1 && <div className="lb-gap" aria-hidden="true">···</div>}
-                <div className={`lb-row ${r.is_me ? "me" : ""}`}>
-                  <span className={`r num ${r.rank <= 3 ? "medal" : ""}`}>{r.rank <= 3 ? MEDALS[r.rank - 1] : r.rank}</span>
-                  <span className="who ellipsis">{r.first_name}{r.is_me ? ` (${t("lbYou")})` : ""}</span>
-                  <span className="sc num">{t("correctN", { n: r.correct })}</span>
-                </div>
+                {(() => {
+                  const inner = (
+                    <>
+                      <span className={`r num ${r.rank <= 3 ? "medal" : ""}`}>{r.rank <= 3 ? MEDALS[r.rank - 1] : r.rank}</span>
+                      {r.level != null && (
+                        <GameAvatar letter={(r.first_name || "?")[0].toUpperCase()} level={r.level} frame={r.frame} size={34} ring={false} />
+                      )}
+                      <span className="who ellipsis">{r.first_name}{r.is_me ? ` (${t("lbYou")})` : ""}</span>
+                      <span className="sc num">{t("correctN", { n: r.correct })}</span>
+                      {r.can_open && <span className="muted" aria-hidden="true"><Icon name="chevron" /></span>}
+                    </>
+                  );
+                  return r.can_open && r.pos != null ? (
+                    <button className={`lb-row tap ${r.is_me ? "me" : ""}`} onClick={() => setCard({ pos: r.pos!, name: r.first_name })}>{inner}</button>
+                  ) : (
+                    <div className={`lb-row ${r.is_me ? "me" : ""}`}>{inner}</div>
+                  );
+                })()}
               </div>
             ))}
           </div>
         )}
       </section>
+
+      {g && (
+        <section style={{ display: "flex", flexDirection: "column", gap: 12 }} id="shop">
+          <div className="section-title">
+            <h2>🛍️ {t("gShop")}</h2>
+            <span className="label num">⭐ {money(g.stars)}</span>
+          </div>
+          <Shop g={g} letter={letter} />
+        </section>
+      )}
+      {g && <PrivacyRow g={g} />}
+      {card && <PlayerSheet pos={card.pos} name={card.name} onClose={() => setCard(null)} onStale={loadBoard} />}
 
       {p && (
         <button className="row-link" onClick={() => go({ name: "premium" })}>

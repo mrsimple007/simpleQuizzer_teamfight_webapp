@@ -47,24 +47,30 @@ def today_tashkent(now: Optional[datetime] = None) -> date:
     return (now or datetime.now(timezone.utc)).astimezone(TASHKENT).date()
 
 
-def streak_of(days: Iterable[date], today: date) -> Dict:
+def streak_of(days: Iterable[date], today: date, frozen: Iterable[date] = ()) -> Dict:
     """🔥 current streak (still alive if the last active day is today or yesterday), best
-    streak, whether today counts yet, and the last 7 days (oldest first) for the strip."""
+    streak, whether today counts yet, and the last 7 days (oldest first) for the strip.
+    A 🧊 frozen day keeps the run going but does not add to it."""
     active = set(days)
+    ice = set(frozen) - active
     start = today if today in active else today - timedelta(days=1)
     current = 0
     d = start
-    while d in active:
-        current += 1
+    while d in active or d in ice:
+        current += d in active
         d -= timedelta(days=1)
     best = run = 0
     prev = None
     for d in sorted(active):
-        run = run + 1 if prev is not None and d - prev == timedelta(days=1) else 1
+        gap = (d - prev).days if prev is not None else None
+        bridged = gap is not None and all(prev + timedelta(days=k) in ice for k in range(1, gap))
+        run = run + 1 if bridged else 1
         best = max(best, run)
         prev = d
-    week = [{"day": (today - timedelta(days=i)).isoformat(), "active": (today - timedelta(days=i)) in active}
-            for i in range(6, -1, -1)]
+    week = []
+    for i in range(6, -1, -1):
+        day = today - timedelta(days=i)
+        week.append({"day": day.isoformat(), "active": day in active, "frozen": day in ice})
     return {"current": current, "best": max(best, current), "today": today in active, "week": week}
 
 
@@ -148,7 +154,8 @@ def build_router(current_user: Callable) -> APIRouter:
         await lib._settled_user(uid)
         row = await _account(uid)
         today = today_tashkent()
-        streak = streak_of(await _activity_days(uid, today), today)
+        import game_api
+        streak = streak_of(await _activity_days(uid, today), today, await game_api.frozen_days(uid))
         try:
             t = (await _rpc("user_quiz_totals", {"p_user_id": uid}) or [{}])[0]
         except Exception as e:
@@ -168,14 +175,22 @@ def build_router(current_user: Callable) -> APIRouter:
     async def leaderboard(user: Dict = Depends(current_user)):
         uid = user["id"]
         await lib._settled_user(uid)
+        today = today_tashkent()
+        week_start = (today - timedelta(days=today.weekday())).isoformat()
+        import game_api
+        if game_api.enabled():      # same ranking, plus 🎮 level, frame and player cards
+            try:
+                rows = await game_api.week_board(uid, LEADERBOARD_SIZE)
+                return {"week_start": week_start, "rows": game_api.board_view(rows)}
+            except Exception as e:
+                logger.warning(f"[PROFILE] game board unavailable, plain board: {e}")
         try:
             rows = await _rpc("weekly_leaderboard", {"p_user_id": uid, "p_limit": LEADERBOARD_SIZE}) or []
         except Exception as e:
             logger.warning(f"[PROFILE] leaderboard unavailable: {e}")
             rows = []
-        today = today_tashkent()
         return {
-            "week_start": (today - timedelta(days=today.weekday())).isoformat(),
+            "week_start": week_start,
             "rows": [{"rank": int(r["rank"]), "first_name": str(r.get("first_name") or "")[:32],
                       "correct": int(r["correct"] or 0), "answered": int(r["answered"] or 0),
                       "is_me": bool(r.get("is_me"))} for r in rows],
@@ -189,21 +204,19 @@ def build_router(current_user: Callable) -> APIRouter:
         lib_rows = (await _rpc("library_quizzes", {"p_user_id": uid, "p_limit": lib.LIBRARY_LIMIT})) or []
         maybe = [r for r in lib_rows if r.get("total") and (
             r.get("is_owner") or r.get("finished_at") or (r.get("answered") or 0) >= r["total"])]
-        sem = asyncio.Semaphore(8)
-
-        async def check(r: Dict) -> Optional[Dict]:
-            async with sem:
-                try:
-                    row = await lib.load_quiz(r["quiz_id"])
-                except HTTPException:
-                    return None
-            # finished_at from the library means a finished run, which flashcards_allowed accepts
-            progress = {"finished_at": r.get("finished_at") or ("x" if (r.get("answered") or 0) >= r["total"] else None)}
-            if not flashcards_allowed(row, uid, progress, False):
-                return None
-            return {"quiz_id": r["quiz_id"], "title": r["title"], "total": r["total"],
-                    "last_activity": r.get("last_activity")}
-        decks = [d for d in await asyncio.gather(*(check(r) for r in maybe)) if d]
+        if not maybe:
+            return {"decks": []}
+        # Each of these is the user's own or played through, so only "protected / Avtotest"
+        # can still say no: read those two flags in one query, not every quiz's questions.
+        ids = [r["quiz_id"] for r in maybe]
+        meta = await lib._run(lambda: lib._sb().table("quizzes_simplequiz")
+                              .select("id,protected:quiz_data->protected,avt:quiz_data->avtotest")
+                              .in_("id", ids).execute())
+        blocked = {m["id"] for m in meta.data or [] if m.get("protected") or isinstance(m.get("avt"), dict)}
+        found = {m["id"] for m in meta.data or []}
+        decks = [{"quiz_id": r["quiz_id"], "title": r["title"], "total": r["total"],
+                  "last_activity": r.get("last_activity")}
+                 for r in maybe if r["quiz_id"] in found and r["quiz_id"] not in blocked]
         return {"decks": decks}
 
     @router.get("/flashcards/{quiz_id}")

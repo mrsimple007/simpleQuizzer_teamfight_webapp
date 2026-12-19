@@ -1,0 +1,300 @@
+"""🎮 Gamification phase 1 API: XP and levels, ⭐ stars, 🎁 daily gift, 🏅 badges,
+🧊 streak freeze and the shop. Rules: game.py. Database: bot repo
+migrations/2026-12-20_game_phase1.sql. Off unless GAME_ENABLED=1.
+
+The user id always comes from verified initData (current_user), never from the body, and
+prices come from game.py, never from the app.
+"""
+import asyncio
+import logging
+import os
+import time
+from datetime import date
+from typing import Any, Callable, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+import game
+import library_api as lib
+import profile_api as prof
+
+logger = logging.getLogger(__name__)
+
+APP_OPEN_EVERY = 600          # count an app open at most every 10 min per user
+_last_open: Dict[int, float] = {}
+_pending = set()
+
+
+def enabled() -> bool:
+    return os.getenv("GAME_ENABLED", "") == "1"
+
+
+async def _rpc(name: str, params: Dict) -> Any:
+    return (await lib._run(lambda: lib._sb().rpc(name, params).execute())).data
+
+
+def _later(coro_fn: Callable[[], Any], what: str) -> None:
+    """Fire-and-forget write after the reply; failures only log (like bump_activity_later)."""
+    async def work():
+        try:
+            await coro_fn()
+        except Exception as e:
+            logger.warning(f"[GAME] {what} failed: {e}")
+    task = asyncio.ensure_future(work())
+    _pending.add(task)
+    task.add_done_callback(_pending.discard)
+
+
+# ── hooks called by library_api ─────────────────────────────────────────────────────
+
+def answer_later(user_id: int, is_correct: bool) -> None:
+    """One newly recorded answer: 🔥 streak row always, XP and counters when the game is on."""
+    if not enabled():
+        prof.bump_activity_later(user_id, 1, 1 if is_correct else 0)
+        return
+
+    async def work():
+        try:
+            await _rpc("game_answer", {
+                "p_user_id": user_id, "p_answered": 1, "p_correct": 1 if is_correct else 0,
+                "p_xp": game.XP_RIGHT if is_correct else 0, "p_xp_cap": game.XP_ANSWER_CAP,
+                "p_counters": game.answer_counters(is_correct)})
+        except Exception as e:      # migration not run yet: still keep the streak
+            logger.warning(f"[GAME] game_answer failed, streak only: {e}")
+            await prof._rpc("bump_activity", {"p_user_id": user_id, "p_answered": 1,
+                                              "p_correct": 1 if is_correct else 0})
+    _later(work, "answer")
+
+
+def finish_later(user_id: int, correct: int, total: int, exam_passed: bool = False) -> None:
+    if not enabled():
+        return
+    _later(lambda: _rpc("game_award", {
+        "p_user_id": user_id, "p_xp": game.XP_FINISH, "p_stars": 0, "p_reason": "finish",
+        "p_counters": game.finish_counters(correct, total, exam_passed)}), "finish")
+
+
+def created_later(user_id: int) -> None:
+    if not enabled():
+        return
+    _later(lambda: _rpc("game_award", {
+        "p_user_id": user_id, "p_xp": game.XP_CREATE, "p_stars": game.STARS_CREATE, "p_reason": "create",
+        "p_cap_key": "created", "p_cap": game.CREATE_CAP, "p_counters": {"created": 1}}), "create")
+
+
+def mistake_fixed_later(user_id: int) -> None:
+    if not enabled():
+        return
+    _later(lambda: _rpc("game_award", {
+        "p_user_id": user_id, "p_xp": 0, "p_stars": 0, "p_reason": "fixed",
+        "p_counters": {"fixed": 1}}), "fixed")
+
+
+def app_opened(user_id: int) -> None:
+    """Counted from /api/me, at most every APP_OPEN_EVERY seconds per user."""
+    if not enabled():
+        return
+    now = time.time()
+    if now - _last_open.get(user_id, 0) < APP_OPEN_EVERY:
+        return
+    _last_open[user_id] = now
+    if len(_last_open) > 20000:
+        for k in [k for k, t in _last_open.items() if now - t > APP_OPEN_EVERY]:
+            _last_open.pop(k, None)
+    _later(lambda: _rpc("app_open", {"p_user_id": user_id}), "app_open")
+
+
+async def frozen_days(user_id: int) -> List[date]:
+    """Days a 🧊 freeze covered, for the 🔥 streak on the profile."""
+    if not enabled():
+        return []
+    try:
+        row = await _profile_row(user_id)
+    except Exception:
+        return []
+    return [d for d in (game.parse_date(x) for x in (row.get("frozen_days") or [])) if d]
+
+
+async def _profile_row(user_id: int) -> Dict:
+    r = await lib._run(lambda: lib._sb().table("game_profile_simplequiz").select("*")
+                       .eq("user_id", user_id).limit(1).execute())
+    return r.data[0] if r.data else {}
+
+
+# ── routes ──────────────────────────────────────────────────────────────────────────
+
+class BuyBody(BaseModel):
+    item: str = Field(max_length=16)
+
+
+class FrameBody(BaseModel):
+    frame: int = Field(ge=0, le=30)
+
+
+class HiddenBody(BaseModel):
+    hidden: bool
+
+
+# ── this week's rating with frames and levels; player cards ─────────────────────────
+
+async def week_board(user_id: int, limit: int) -> List[Dict]:
+    """Rows of game_week_board. They carry user_id: never send them to the app as they are."""
+    return await _rpc("game_week_board", {"p_user_id": user_id, "p_limit": limit}) or []
+
+
+def board_view(rows: List[Dict]) -> List[Dict]:
+    """What the app may see: rank, first name, score, level, frame, and whether a card opens.
+    `pos` is the row's place in this list; the card route checks it against the name."""
+    out = []
+    for pos, r in enumerate(rows):
+        me = bool(r.get("is_me"))
+        out.append({"pos": pos, "rank": int(r["rank"]), "first_name": str(r.get("first_name") or "")[:32],
+                    "correct": int(r.get("correct") or 0), "answered": int(r.get("answered") or 0),
+                    "is_me": me, "level": game.level_of(int(r.get("xp") or 0))["level"],
+                    "frame": int(r.get("frame") or 0), "can_open": me or not r.get("hidden")})
+    return out
+
+
+def build_router(current_user: Callable) -> APIRouter:
+    router = APIRouter(prefix="/api/game")
+
+    def _guard():
+        if not enabled():
+            raise HTTPException(404, "Not found")
+
+    async def _state(uid: int) -> Dict:
+        await lib._settled_user(uid)
+        today = prof.today_tashkent()
+        try:
+            row = await _profile_row(uid)
+        except Exception as e:
+            logger.warning(f"[GAME] profile unavailable: {e}")
+            raise HTTPException(503, "Game is not ready")
+        active = await prof._activity_days(uid, today)
+        frozen = [d for d in (game.parse_date(x) for x in (row.get("frozen_days") or [])) if d]
+
+        # 🧊 a missed day is covered automatically while freezes last
+        freezes = int(row.get("freezes") or 0)
+        froze: List[date] = []
+        missed = game.missed_days(active, frozen, today, freezes)
+        if missed:
+            used = await _rpc("game_use_freezes", {"p_user_id": uid, "p_days": [d.isoformat() for d in missed]})
+            if used:
+                froze = missed
+                frozen += missed
+                freezes -= int(used)
+                await _rpc("game_award", {"p_user_id": uid, "p_xp": 0, "p_stars": 0, "p_reason": "freeze",
+                                          "p_counters": {"freezes_used": int(used)}})
+                row = await _profile_row(uid)
+
+        streak = prof.streak_of(active, today, frozen)
+        xp = int(row.get("xp") or 0)
+        lvl = game.level_of(xp)
+        ctx = {"counters": row.get("counters") or {}, "best_streak": streak["best"], "level": lvl["level"]}
+        held = int(row.get("badges") or 0)
+        bits = game.earned_bits(ctx)
+        level_paid = int(row.get("level_paid") or 1)
+        new_keys: List[str] = []
+        level_up = lvl["level"] > level_paid
+        if (bits & ~held) or level_up:
+            g = await _rpc("game_grant", {"p_user_id": uid, "p_bits": bits, "p_bit_stars": game.bit_stars(),
+                                          "p_level": lvl["level"], "p_level_stars": game.LEVEL_STARS}) or {}
+            new_bits = int(g.get("new_bits") or 0)
+            new_keys = game.badge_keys(new_bits)
+            held |= new_bits
+            row["stars"] = g.get("stars", row.get("stars"))
+
+        stars = int(row.get("stars") or 0)
+        gift_day = game.parse_date(row.get("gift_day"))
+        gift = game.next_gift_step(int(row.get("gift_step") or 0), gift_day, frozen, today)
+        return {
+            "xp": xp, **lvl, "stars": stars, "freezes": freezes,
+            "frozen_today": [d.isoformat() for d in froze],
+            "streak": streak,
+            "gift": {**gift, "rewards": game.GIFT_REWARDS},
+            "badges": game.badges_view(held), "new_badges": new_keys,
+            "level_up": level_up,
+            "frame": int(row.get("frame") or 0),
+            "hidden": bool(row.get("hidden")),
+            "shop": game.shop_view(stars, freezes, int(row.get("owned") or 0), int(row.get("frame") or 0)),
+        }
+
+    @router.get("")
+    async def state(user: Dict = Depends(current_user)):
+        _guard()
+        return await _state(user["id"])
+
+    @router.post("/gift")
+    async def claim_gift(user: Dict = Depends(current_user)):
+        _guard()
+        uid = user["id"]
+        r = await _rpc("game_claim_gift", {"p_user_id": uid, "p_rewards": game.GIFT_REWARDS}) or {}
+        if r.get("claimed") and int(r.get("step") or 0) == 7:
+            await _rpc("game_award", {"p_user_id": uid, "p_xp": 0, "p_stars": 0, "p_reason": "gift7",
+                                      "p_counters": {"gift7": 1}})
+        return {"claimed": bool(r.get("claimed")), "step": int(r.get("step") or 0),
+                "stars_added": int(r.get("stars_added") or 0), "freeze_added": int(r.get("freeze_added") or 0),
+                "stars": int(r.get("stars") or 0), "freezes": int(r.get("freezes") or 0)}
+
+    @router.post("/buy")
+    async def buy(body: BuyBody, user: Dict = Depends(current_user)):
+        _guard()
+        uid = user["id"]
+        if body.item == "freeze":
+            params = {"p_user_id": uid, "p_item": "freeze", "p_price": game.FREEZE_PRICE, "p_bit": 0}
+        elif body.item.startswith("frame_") and body.item[6:].isdigit() and int(body.item[6:]) in game.FRAMES:
+            fid = int(body.item[6:])
+            params = {"p_user_id": uid, "p_item": "frame", "p_price": game.FRAMES[fid], "p_bit": fid}
+        else:
+            raise HTTPException(400, "Unknown item")
+        r = await _rpc("game_buy", params) or {}
+        if not r.get("ok"):
+            raise HTTPException(409, "Not enough stars or already owned")
+        return {"ok": True, "stars": int(r.get("stars") or 0)}
+
+    @router.post("/frame")
+    async def set_frame(body: FrameBody, user: Dict = Depends(current_user)):
+        _guard()
+        if body.frame and body.frame not in game.FRAMES:
+            raise HTTPException(400, "Unknown frame")
+        ok = await _rpc("game_set_frame", {"p_user_id": user["id"], "p_frame": body.frame})
+        if not ok:
+            raise HTTPException(409, "Frame not owned")
+        return {"ok": True, "frame": body.frame}
+
+    @router.post("/privacy")
+    async def privacy(body: HiddenBody, user: Dict = Depends(current_user)):
+        _guard()
+        hidden = await _rpc("game_set_hidden", {"p_user_id": user["id"], "p_hidden": body.hidden})
+        return {"hidden": bool(hidden)}
+
+    @router.get("/player/{pos}")
+    async def player(pos: int, name: str = "", user: Dict = Depends(current_user)):
+        """Card of a player on this week's rating (and only of one: no lookup by id).
+        `pos` and `name` come from the board the app shows; if the board moved since, 409."""
+        _guard()
+        uid = user["id"]
+        rows = await week_board(uid, prof.LEADERBOARD_SIZE)
+        if not 0 <= pos < len(rows):
+            raise HTTPException(409, "Rating changed")
+        r = rows[pos]
+        first = str(r.get("first_name") or "")[:32]
+        if first != name[:32]:
+            raise HTTPException(409, "Rating changed")
+        if r.get("hidden") and not r.get("is_me"):
+            raise HTTPException(403, "Hidden profile")
+        other = int(r["user_id"])
+        row = await _profile_row(other)
+        today = prof.today_tashkent()
+        frozen = [d for d in (game.parse_date(x) for x in (row.get("frozen_days") or [])) if d]
+        streak = prof.streak_of(await prof._activity_days(other, today), today, frozen)
+        held = int(row.get("badges") or 0)
+        lvl = game.level_of(int(row.get("xp") or 0))
+        return {"first_name": first, "is_me": bool(r.get("is_me")), "rank": int(r["rank"]),
+                "correct": int(r.get("correct") or 0), "level": lvl["level"], "into": lvl["into"],
+                "need": lvl["need"], "frame": int(row.get("frame") or 0),
+                "streak": {"current": streak["current"], "best": streak["best"]},
+                "badges": game.badge_keys(held), "badges_total": len(game.BADGES)}
+
+    return router

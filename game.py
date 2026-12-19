@@ -1,0 +1,172 @@
+"""Gamification phase 1 rules: XP, levels, daily gift, badges, streak freeze, shop.
+
+Pure functions only (no I/O), so every rule is unit-tested. The database side is the bot
+repo's migrations/2026-12-20_game_phase1.sql; game_api.py connects the two.
+Numbers come from docs/gamification/build-plan.md (owner's decisions, 2026-12-19).
+"""
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+from typing import Callable, Dict, Iterable, List, Optional, Set
+
+TASHKENT = timezone(timedelta(hours=5))
+
+# XP
+XP_RIGHT = 2            # per right answer in your own quiz or Avtotest
+XP_FINISH = 10          # per finished quiz (first finish only)
+XP_ANSWER_CAP = 200     # XP from answers per Tashkent day
+XP_CREATE = 10          # per quiz made (max CREATE_CAP a day, with STARS_CREATE)
+STARS_CREATE = 5
+CREATE_CAP = 3
+LEVEL_STARS = 20        # ⭐ per level gained
+
+# Daily gift: ⭐ for days 1..7; day 7 also gives a streak freeze (database side)
+GIFT_REWARDS = [10, 15, 20, 25, 30, 40, 50]
+
+MAX_FREEZES = 2
+FREEZE_PRICE = 100
+# frame id -> price; the app draws them, the server only knows ids and prices
+FRAMES = {1: 150, 2: 200, 3: 250, 4: 300, 5: 400, 6: 500}
+
+
+def level_floor(level: int) -> int:
+    """Total XP needed to reach `level` (level 1 = 0 XP). 25·L·(L−1): level 2 = 50,
+    level 5 = 500, level 10 = 2250, about 2–3 weeks of daily play."""
+    return 25 * level * (level - 1)
+
+
+def level_of(xp: int) -> Dict:
+    xp = max(0, int(xp or 0))
+    level = 1
+    while level_floor(level + 1) <= xp and level < 999:
+        level += 1
+    lo, hi = level_floor(level), level_floor(level + 1)
+    return {"level": level, "into": xp - lo, "need": hi - lo}
+
+
+def answer_counters(is_correct: bool, now: Optional[datetime] = None) -> Dict[str, int]:
+    """Lifetime counters for one answer: count, right, and the early-bird / night-owl hours."""
+    hour = (now or datetime.now(TASHKENT)).astimezone(TASHKENT).hour
+    out = {"answers": 1, "right": 1 if is_correct else 0}
+    if hour < 7:
+        out["early"] = 1
+    elif hour >= 23:
+        out["night"] = 1
+    return out
+
+
+def finish_counters(correct: int, total: int, exam_passed: bool = False) -> Dict[str, int]:
+    out = {"finished": 1}
+    if total > 0 and correct >= total:
+        out["perfect"] = 1
+    if exam_passed:
+        out["exams"] = 1
+    return out
+
+
+def missed_days(active: Iterable[date], frozen: Iterable[date], today: date, freezes: int) -> List[date]:
+    """Days a freeze should cover so the 🔥 streak survives: the gap between the last
+    active (or frozen) day and yesterday, if it is 1–2 days and there are enough freezes.
+    Today never counts as missed: the user still has today to play."""
+    seen: Set[date] = {d for d in active if d < today} | {d for d in frozen if d < today}
+    if not seen or freezes <= 0:
+        return []
+    last = max(seen)
+    gap = [last + timedelta(days=i) for i in range(1, (today - last).days)]
+    if 1 <= len(gap) <= min(freezes, MAX_FREEZES):
+        return gap
+    return []
+
+
+# Badges: bit number is stored in the database, so never renumber; only append.
+@dataclass(frozen=True)
+class Badge:
+    bit: int
+    key: str
+    group: str
+    stars: int
+    test: Callable[[Dict], bool]
+
+
+def _c(ctx: Dict, key: str) -> int:
+    return int((ctx.get("counters") or {}).get(key) or 0)
+
+
+BADGES: List[Badge] = [
+    Badge(0, "first_quiz", "learn", 20, lambda x: _c(x, "finished") >= 1),
+    Badge(1, "quizzes_10", "learn", 50, lambda x: _c(x, "finished") >= 10),
+    Badge(2, "quizzes_50", "learn", 100, lambda x: _c(x, "finished") >= 50),
+    Badge(3, "perfect", "learn", 30, lambda x: _c(x, "perfect") >= 1),
+    Badge(4, "perfect_10", "learn", 80, lambda x: _c(x, "perfect") >= 10),
+    Badge(5, "answers_100", "learn", 20, lambda x: _c(x, "answers") >= 100),
+    Badge(6, "answers_1000", "learn", 100, lambda x: _c(x, "answers") >= 1000),
+    Badge(7, "streak_7", "streak", 50, lambda x: x.get("best_streak", 0) >= 7),
+    Badge(8, "streak_30", "streak", 200, lambda x: x.get("best_streak", 0) >= 30),
+    Badge(9, "streak_100", "streak", 500, lambda x: x.get("best_streak", 0) >= 100),
+    Badge(10, "creator", "create", 20, lambda x: _c(x, "created") >= 1),
+    Badge(11, "creator_10", "create", 80, lambda x: _c(x, "created") >= 10),
+    Badge(12, "avt_exam", "learn", 50, lambda x: _c(x, "exams") >= 1),
+    Badge(13, "early", "streak", 20, lambda x: _c(x, "early") >= 1),
+    Badge(14, "night", "streak", 20, lambda x: _c(x, "night") >= 1),
+    Badge(15, "gift_week", "streak", 30, lambda x: _c(x, "gift7") >= 1),
+    Badge(16, "freeze_used", "streak", 20, lambda x: _c(x, "freezes_used") >= 1),
+    Badge(17, "level_5", "level", 50, lambda x: x.get("level", 1) >= 5),
+    Badge(18, "level_10", "level", 100, lambda x: x.get("level", 1) >= 10),
+    Badge(19, "fixed_50", "learn", 50, lambda x: _c(x, "fixed") >= 50),
+]
+_BY_BIT = {b.bit: b for b in BADGES}
+assert len(_BY_BIT) == len(BADGES), "badge bits must be unique"
+
+
+def earned_bits(ctx: Dict) -> int:
+    bits = 0
+    for b in BADGES:
+        try:
+            if b.test(ctx):
+                bits |= 1 << b.bit
+        except (TypeError, ValueError):
+            continue
+    return bits
+
+
+def bit_stars() -> List[int]:
+    """⭐ per bit, index = bit (the database reads it 1-based as p_bit_stars[bit + 1])."""
+    size = max(_BY_BIT) + 1
+    return [(_BY_BIT[i].stars if i in _BY_BIT else 0) for i in range(size)]
+
+
+def badge_keys(bits: int) -> List[str]:
+    return [b.key for b in BADGES if bits & (1 << b.bit)]
+
+
+def badges_view(held: int) -> List[Dict]:
+    return [{"key": b.key, "group": b.group, "stars": b.stars, "earned": bool(held & (1 << b.bit))} for b in BADGES]
+
+
+def next_gift_step(gift_step: int, gift_day: Optional[date], frozen: Iterable[date], today: date) -> Dict:
+    """What the gift sheet shows: whether today's gift is taken, and which day comes next.
+    Mirrors game_claim_gift in SQL (the database decides when claiming)."""
+    if gift_day and gift_day >= today:
+        return {"claimed_today": True, "step": gift_step}
+    frozen_set = set(frozen)
+    cont = bool(gift_day) and gift_step > 0 and all(
+        (gift_day + timedelta(days=i)) in frozen_set for i in range(1, (today - gift_day).days))
+    return {"claimed_today": False, "step": (gift_step % 7) + 1 if cont else 1}
+
+
+def shop_view(stars: int, freezes: int, owned: int, frame: int) -> List[Dict]:
+    items = [{"id": "freeze", "price": FREEZE_PRICE, "held": freezes, "max": MAX_FREEZES,
+              "can_buy": freezes < MAX_FREEZES and stars >= FREEZE_PRICE}]
+    for fid, price in FRAMES.items():
+        own = bool(owned & (1 << fid))
+        items.append({"id": f"frame_{fid}", "frame": fid, "price": price, "owned": own, "worn": frame == fid,
+                      "can_buy": not own and stars >= price})
+    return items
+
+
+def parse_date(value) -> Optional[date]:
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(str(value)[:10])
+    except ValueError:
+        return None

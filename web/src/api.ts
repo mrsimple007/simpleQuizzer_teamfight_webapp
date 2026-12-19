@@ -30,12 +30,28 @@ export type Avtotest = {
 
 export type PremiumState = { active: boolean; end: string | null; daily_left: number; daily_total: number };
 export type Plan = { key: "1_month" | "3_months" | "6_months" | "1_year"; months: number; price_uzs: number; full_uzs: number; discount_pct: number; per_month_uzs: number; best: boolean };
-export type Streak = { current: number; best: number; today: boolean; week: { day: string; active: boolean }[] };
+export type Streak = { current: number; best: number; today: boolean; week: { day: string; active: boolean; frozen?: boolean }[] };
+export type GameBadge = { key: string; group: "learn" | "streak" | "create" | "level"; stars: number; earned: boolean };
+export type ShopItem = { id: string; price: number; can_buy: boolean; held?: number; max?: number; frame?: number; owned?: boolean; worn?: boolean };
+export type GameState = {
+  xp: number; level: number; into: number; need: number; stars: number; freezes: number; frozen_today: string[];
+  streak: Streak; gift: { claimed_today: boolean; step: number; rewards: number[] };
+  badges: GameBadge[]; new_badges: string[]; level_up: boolean; frame: number; hidden: boolean; shop: ShopItem[];
+};
+export type GiftResult = { claimed: boolean; step: number; stars_added: number; freeze_added: number; stars: number; freezes: number };
 export type Profile = {
   balance_uzs: number; premium: PremiumState; streak: Streak;
   totals: { attempts: number; answered: number; correct: number; accuracy: number | null; created: number };
 };
-export type LeaderRow = { rank: number; first_name: string; correct: number; answered: number; is_me: boolean };
+export type LeaderRow = {
+  rank: number; first_name: string; correct: number; answered: number; is_me: boolean;
+  // with the game on: place in the list (for the card), level, frame, whether the card opens
+  pos?: number; level?: number; frame?: number; can_open?: boolean;
+};
+export type PlayerCard = {
+  first_name: string; is_me: boolean; rank: number; correct: number; level: number; into: number; need: number;
+  frame: number; streak: { current: number; best: number }; badges: string[]; badges_total: number;
+};
 export type Flashcard = { idx: number; question: string; answers: string[]; explanation: string | null; has_image: boolean };
 
 export type CreateOptions = {
@@ -122,6 +138,12 @@ export const api = {
   leaderboard: () => call<{ week_start: string; rows: LeaderRow[] }>("GET", "/leaderboard"),
   decks: () => call<{ decks: { quiz_id: string; title: string; total: number; last_activity: string | null }[] }>("GET", "/flashcards"),
   flashcards: (id: string) => call<{ id: string; title: string; cards: Flashcard[] }>("GET", `/flashcards/${encodeURIComponent(id)}`),
+  game: () => call<GameState>("GET", "/game"),
+  gift: () => call<GiftResult>("POST", "/game/gift"),
+  buy: (item: string) => call<{ ok: true; stars: number }>("POST", "/game/buy", { item }),
+  player: (pos: number, name: string) => call<PlayerCard>("GET", `/game/player/${pos}?name=${encodeURIComponent(name)}`),
+  privacy: (hidden: boolean) => call<{ hidden: boolean }>("POST", "/game/privacy", { hidden }),
+  wearFrame: (frame: number) => call<{ ok: true; frame: number }>("POST", "/game/frame", { frame }),
   avtotestExam: (lang: string) => call<{ quiz_id: string }>("POST", "/avtotest/exam", { lang }),
 };
 

@@ -95,50 +95,55 @@ export default function Library({ me }: { me: Me }) {
 
       {lib && (
         <section style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div className="section-title"><h2>{t("library")}</h2></div>
-          <div className="tabs" role="tablist">
+          <div className="section-title">
+            <h2>{t("library")}</h2>
+            <span className="label">{t("testsN", { n: lib.tests.length })}</span>
+          </div>
+          <div className="lib-seg" role="tablist">
             {([["cols", t("collections"), lib.collections.length], ["tests", t("tests"), lib.tests.length], ["miss", t("mistakes"), lib.mistakes_total]] as const).map(([id, label, n]) => (
               <button key={id} role="tab" aria-selected={activeTab === id} onClick={() => setTab(id)}>
-                {label}<span className="num">{n}</span>
+                {label}<span className="n num">{n}</span>
               </button>
             ))}
           </div>
 
           {lib.tests.length + lib.collections.length > 6 && (
-            <label style={{ display: "flex", alignItems: "center", gap: 8, height: 44, padding: "0 14px", borderRadius: 14, background: "var(--surf)", border: "1px solid var(--line)" }}>
-              <span className="muted"><Icon name="search" size={16} /></span>
-              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("search")} aria-label={t("search")}
-                style={{ flex: 1, minWidth: 0, background: "transparent", border: 0, outline: "none", fontSize: 15 }} />
+            <label className="lib-search">
+              <span className="muted"><Icon name="search" size={18} /></span>
+              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("search")} aria-label={t("search")} />
+              {q && <button type="button" className="clear" aria-label={t("close")} onClick={() => setQ("")}><Icon name="x" size={14} /></button>}
             </label>
           )}
 
-          <div style={{ display: "flex", flexDirection: "column" }}>
+          <div className="lib-list">
             {activeTab === "tests" && (tests.length ? tests.map((x) => <TestRow key={x.quiz_id} test={x} />) : <Empty searching={!!needle} />)}
             {activeTab === "cols" && (cols.length ? cols.map((c) => (
               <div key={c.id}>
-                <button className="list-row" aria-expanded={openCol === c.id} onClick={() => setOpenCol(openCol === c.id ? null : c.id)}>
-                  <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
-                    <span className="ellipsis" style={{ fontWeight: 800 }}>{c.title}</span>
-                    <span className="label">{t("questionsN", { n: c.total })} · {t("partsN", { n: c.parts.length })}</span>
+                <button className={`lib-row ${openCol === c.id ? "open" : ""}`} aria-expanded={openCol === c.id} onClick={() => setOpenCol(openCol === c.id ? null : c.id)}>
+                  <Cover title={c.title} fallback="📚" />
+                  <span className="body">
+                    <span className="ttl ellipsis">{c.title}</span>
+                    <span className="meta"><span>{t("questionsN", { n: c.total })}</span><span>{t("partsN", { n: c.parts.length })}</span></span>
                   </span>
-                  <span className="muted" style={{ transform: openCol === c.id ? "rotate(90deg)" : "none", transition: "transform 200ms var(--ease)" }}><Icon name="chevron" /></span>
+                  <span className="chev" aria-hidden="true"><Icon name="chevron" /></span>
                 </button>
                 {openCol === c.id && (
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", gap: 8, padding: "8px 8px 16px" }}>
+                  <div className="lib-parts">
                     {c.parts.map((pid, i) => (
-                      <button key={pid} className="btn btn-secondary" onClick={() => go({ name: "quiz", id: pid })}>{t("partN", { n: i + 1 })}</button>
+                      <button key={pid} className="part" onClick={() => go({ name: "quiz", id: pid })}>{t("partN", { n: i + 1 })}</button>
                     ))}
                   </div>
                 )}
               </div>
             )) : <Empty searching={!!needle} />)}
             {activeTab === "miss" && (miss.length ? miss.map((x) => (
-              <button key={x.quiz_id} className="list-row" onClick={() => go({ name: "mistakes", quizId: x.quiz_id })}>
-                <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
-                  <span className="ellipsis" style={{ fontWeight: 800 }}>{x.title}</span>
-                  <span className="label">{t("mistakesN", { n: x.mistakes })}</span>
+              <button key={x.quiz_id} className="lib-row" onClick={() => go({ name: "mistakes", quizId: x.quiz_id })}>
+                <span className="cover miss" aria-hidden="true"><b className="num">{x.mistakes}</b></span>
+                <span className="body">
+                  <span className="ttl ellipsis">{x.title}</span>
+                  <span className="meta"><span className="bad">{t("mistakesN", { n: x.mistakes })}</span><span>{t("questionsN", { n: x.total })}</span></span>
                 </span>
-                <span className="dim" style={{ fontSize: 13 }}>{t("review")}</span>
+                <span className="go-pill" aria-label={t("review")}><Icon name="rotate" /></span>
               </button>
             )) : <p className="empty">{needle ? t("emptySearch") : t("noMistakes")}</p>)}
           </div>
@@ -167,24 +172,30 @@ function ContinueCard({ test }: { test: LibraryTest }) {
   }, [quiz]);
   const pct = test.total ? Math.round((test.answered / test.total) * 100) : 0;
   return (
-    <section className="card pad glow-card" aria-label={t("continue")} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <span className="label" style={{ color: "var(--accent)" }}>{t("continue")}</span>
-        <span className="serif" style={{ fontSize: 21, fontWeight: 900, lineHeight: 1.25, letterSpacing: "-0.01em" }}>{test.title}</span>
+    <section className="cont-card" aria-label={t("continue")}>
+      <div className="cont-top">
+        <Cover title={test.title} fallback="📘" />
+        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
+          <span className="cont-label"><span className="dot" aria-hidden="true" />{t("continue")}</span>
+          <span className="cont-title">{test.title}</span>
+        </div>
+        <span className="cont-pct num">{pct}%</span>
       </div>
       {chips.length > 0 && (
-        <div style={{ display: "flex", gap: 4 }} aria-hidden="true">
+        <div className="cont-chips" aria-hidden="true">
           {chips.map((c) => <span key={c.n} className={`chip sm ${c.cls}`}>{c.n}</span>)}
         </div>
       )}
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }} className="dim">
-          <span><span className="num" style={{ color: "var(--text)" }}>{test.answered}</span> / <span className="num">{test.total}</span></span>
-          {test.wrong > 0 && <span>{t("mistakesN", { n: test.wrong })}</span>}
-        </div>
         <div className="bar"><i style={{ width: pct + "%" }} /></div>
+        <div className="cont-meta">
+          <span><b className="num">{test.answered}</b> / <span className="num">{test.total}</span> {t("answeredShort")}</span>
+          {test.wrong > 0 && <span className="bad">{t("mistakesN", { n: test.wrong })}</span>}
+        </div>
       </div>
-      <button className="btn btn-primary btn-lg btn-block" onClick={() => go({ name: "quiz", id: test.quiz_id })}>{t("continue")}</button>
+      <button className="btn btn-primary btn-lg btn-block" onClick={() => go({ name: "quiz", id: test.quiz_id })}>
+        <Icon name="play" />{t("continue")}
+      </button>
     </section>
   );
 }
@@ -192,19 +203,55 @@ function ContinueCard({ test }: { test: LibraryTest }) {
 function TestRow({ test }: { test: LibraryTest }) {
   const pct = test.total ? Math.min(100, Math.round((test.answered / test.total) * 100)) : 0;
   const done = !!test.finished_at || pct === 100;
-  const meta = [t("questionsN", { n: test.total }), shortDate(test.last_activity)];
-  if (test.mistakes) meta.push(t("mistakesN", { n: test.mistakes }));
   return (
-    <button className="list-row" onClick={() => go({ name: "quiz", id: test.quiz_id })}>
-      <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
-        <span className="ellipsis" style={{ fontWeight: 800 }}>{test.title}</span>
-        <span className="label">{meta.join(" · ")}</span>
+    <button className="lib-row" onClick={() => go({ name: "quiz", id: test.quiz_id })}>
+      <Cover title={test.title} fallback="📘" />
+      <span className="body">
+        <span className="ttl ellipsis">{test.title}</span>
+        <span className="meta">
+          <span>{t("questionsN", { n: test.total })}</span>
+          <span>{shortDate(test.last_activity)}</span>
+          {test.mistakes > 0 && <span className="bad">{t("mistakesN", { n: test.mistakes })}</span>}
+        </span>
       </span>
-      <span style={{ width: 64, display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>
-        <span className="num dim" style={{ fontSize: 13 }}>{pct}%</span>
-        <span className="bar thin" style={{ width: 64 }}><i style={{ width: pct + "%", background: done ? "var(--ok)" : undefined }} /></span>
-      </span>
+      {done ? (
+        <span className="mini-ring done" aria-label="100%"><Icon name="check" size={18} /></span>
+      ) : (
+        <span className={`mini-ring ${pct ? "" : "zero"}`} style={{ ["--p" as string]: pct }} aria-label={`${pct}%`}><b className="num">{pct}</b></span>
+      )}
     </button>
+  );
+}
+
+// A coloured cover for a quiz: an emoji for the subject when the title names one, else the first letter.
+const SUBJECTS: [RegExp, string][] = [
+  [/avtotest|prava|bilet|йўл|пдд|билет/i, "🚗"],
+  [/biolog|anatom|hujayra|биолог|анатом|клетк/i, "🧬"],
+  [/kimyo|химия|chemi/i, "⚗️"],
+  [/fizik|физик|physic/i, "⚛️"],
+  [/matemat|algebra|geometr|математ|алгебр|геометр|math/i, "📐"],
+  [/ingliz|english|англ/i, "🇬🇧"],
+  [/rus til|русск|russian/i, "🇷🇺"],
+  [/nemis|german|deutsch|немец/i, "🇩🇪"],
+  [/ona til|adabiyot|литератур|literat/i, "📖"],
+  [/tarix|истори|histor/i, "🏛️"],
+  [/geograf|географ/i, "🌍"],
+  [/informat|dastur|python|java|информат|программ|program|it\b/i, "💻"],
+  [/huquq|право|law/i, "⚖️"],
+  [/tibbiyot|medic|медиц|hamshira/i, "🩺"],
+  [/iqtisod|эконом|econom|marketing|маркет/i, "📈"],
+];
+const HUES = ["blue", "green", "purple", "coral", "honey", "teal"];
+
+function Cover({ title, fallback }: { title: string; fallback: string }) {
+  const hit = SUBJECTS.find(([re]) => re.test(title));
+  let h = 0;
+  for (let i = 0; i < title.length; i++) h = (h * 31 + title.charCodeAt(i)) >>> 0;
+  const letter = (title.trim()[0] || fallback).toUpperCase();
+  return (
+    <span className={`cover ${HUES[h % HUES.length]}`} aria-hidden="true">
+      {hit ? <span className="e">{hit[1]}</span> : <b>{letter}</b>}
+    </span>
   );
 }
 
@@ -222,9 +269,9 @@ function Empty({ searching }: { searching: boolean }) {
 function Skeleton() {
   return (
     <div aria-hidden="true" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <div className="skel" style={{ height: 200, borderRadius: 16 }} />
-      <div className="skel" style={{ height: 48, borderRadius: 12 }} />
-      {[0, 1, 2, 3].map((i) => <div key={i} className="skel" style={{ height: 56 }} />)}
+      <div className="skel" style={{ height: 220, borderRadius: 26 }} />
+      <div className="skel" style={{ height: 48, borderRadius: 16 }} />
+      {[0, 1, 2, 3].map((i) => <div key={i} className="skel" style={{ height: 72, borderRadius: 20 }} />)}
     </div>
   );
 }

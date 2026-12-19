@@ -37,24 +37,29 @@ export default function Result() {
       </header>
 
       <main className="screen-body" style={{ gap: 24 }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <h1 style={{ fontSize: 15, fontWeight: 400 }} className="dim">{r.mode === "review" ? t("reviewDone") : t("testDone")}</h1>
-          <div style={{ display: "flex", alignItems: "baseline", gap: 12, flexWrap: "wrap" }}>
-            <span className="num" style={{ fontSize: 64, fontWeight: 500, lineHeight: 1, letterSpacing: "-0.03em", color: "var(--accent)" }}>{pct}%</span>
-            <span className="dim" style={{ fontSize: 14 }}>{t("rightOf", { a: r.correct, b: r.total })}</span>
+        <div className="result-head">
+          <div className={`ring ${pct >= 85 ? "hi" : pct < 60 ? "lo" : ""}`} style={{ ["--p" as string]: pct }} role="img" aria-label={`${pct}%`}>
+            <div>
+              <b>{pct}%</b>
+              <span>{r.correct} / {r.total} {t("rightShort")}</span>
+            </div>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <h1 className="result-msg">{pct >= 85 ? t("resGreat") : pct >= 60 ? t("resGood") : t("resLow")}</h1>
+            <span className="dim" style={{ fontSize: 14 }}>{r.mode === "review" ? t("reviewDone") : t("testDone")}</span>
           </div>
         </div>
 
         <section className="card" aria-label={t("question", { n: "" })} style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
           <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: 3 }}>
             {r.cells.map((c, i) => (
-              <span key={i} title={String(i + 1)} style={{ aspectRatio: "1", borderRadius: 3, background: c === "ok" ? "var(--ok)" : c === "bad" ? "var(--bad)" : "#3a3a40", opacity: c === "ok" ? 0.85 : 1 }} />
+              <span key={i} title={String(i + 1)} style={{ aspectRatio: "1", borderRadius: 3, background: c === "ok" ? "var(--ok)" : c === "bad" ? "var(--bad)" : "var(--skip)", opacity: c === "ok" ? 0.85 : 1 }} />
             ))}
           </div>
           <div className="dim" style={{ display: "flex", gap: 16, fontSize: 13, flexWrap: "wrap" }}>
             <Legend color="var(--ok)" label={t("right")} />
             <Legend color="var(--bad)" label={t("wrong")} />
-            <Legend color="#3a3a40" label={t("skipped")} />
+            <Legend color="var(--skip)" label={t("skipped")} />
           </div>
         </section>
 
@@ -91,9 +96,9 @@ function Legend({ color, label }: { color: string; label: string }) {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="card" style={{ padding: 12, borderRadius: 12 }}>
+    <div className="card" style={{ padding: 14, borderRadius: 16 }}>
       <dt className="label">{label}</dt>
-      <dd className="num" style={{ marginTop: 4, fontSize: 22 }}>{value}</dd>
+      <dd className="serif" style={{ marginTop: 4, fontSize: 24, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{value}</dd>
     </div>
   );
 }

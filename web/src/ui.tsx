@@ -2,6 +2,11 @@ import { useEffect, useState } from "react";
 
 // Line icons (lucide shapes), one size and stroke everywhere.
 const paths: Record<string, string[]> = {
+  gem: ["M6 3h12l4 6-10 13L2 9z", "M11 3 8 9l4 13 4-13-3-6", "M2 9h20"],
+  user: ["M19,21v-2a4,4,0,0,0,-4,-4H9a4,4,0,0,0,-4,4v2", "M8,7a4,4,0,1,0,8,0a4,4,0,1,0,-8,0"],
+  flame: ["M12,22a7,7,0,0,0,7,-7c0,-3,-2,-5,-4,-7c0,2,-1,3,-2,3c0,-3,-1,-6,-4,-9c0,4,-4,6,-4,13a7,7,0,0,0,7,7z"],
+  cards: ["M8,8h12a2,2,0,0,1,2,2v10a2,2,0,0,1,-2,2H8a2,2,0,0,1,-2,-2V10a2,2,0,0,1,2,-2z", "M4,16V4a2,2,0,0,1,2,-2h12"],
+  trophy: ["M7 4h10v5a5 5 0 0 1-10 0z", "M7 6H4v1a3 3 0 0 0 3 3", "M17 6h3v1a3 3 0 0 1-3 3", "M12 14v4", "M8 21h8", "M9 18h6v3H9z"],
   book: ["M4 19.5V5a2 2 0 0 1 2-2h13v16H6.5a2.5 2.5 0 0 0 0 5H19"],
   plusSquare: ["M8 3h8a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5V8a5 5 0 0 1 5-5z", "M12 8v8", "M8 12h8"],
   plus: ["M12 5v14", "M5 12h14"],

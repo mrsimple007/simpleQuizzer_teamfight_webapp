@@ -181,7 +181,7 @@ export default function Player({ quizId, review = false }: Props) {
           <span className="label">
             {review && q.quiz_title && !quizId ? q.quiz_title : t("question", { n: pos + 1 })}
           </span>
-          <h2 style={{ fontSize: 20, fontWeight: 500, lineHeight: 1.4, overflowWrap: "anywhere" }}>{q.question}</h2>
+          <h2 className="q-text">{q.question}</h2>
           {q.has_image && <QImage path={review && q.quiz_id && q.q_key
             ? `/mistake-image/${encodeURIComponent(q.quiz_id)}/${encodeURIComponent(q.q_key)}`
             : `/image/${encodeURIComponent(quizId || "")}/${q.idx}`} />}
@@ -208,8 +208,8 @@ export default function Player({ quizId, review = false }: Props) {
         </div>
 
         {answered && (
-          <div className="card" style={{ padding: 16, display: "flex", flexDirection: "column", gap: 6 }}>
-            <span style={{ fontSize: 14, fontWeight: 500, color: verdict ? "var(--ok)" : "var(--bad)" }}>
+          <div className={`card explain ${verdict ? "" : "bad"}`}>
+            <span style={{ fontSize: 15, fontWeight: 600, color: verdict ? "var(--ok)" : "var(--bad)" }}>
               {verdict ? t("correctV") : t("wrongV", { x: (q.correct || []).map((i) => LETTERS[i]).join(", ") })}
             </span>
             {q.explanation && <p className="dim" style={{ fontSize: 14, lineHeight: 1.55 }}>{q.explanation}</p>}
@@ -252,6 +252,6 @@ function QImage({ path }: { path: string }) {
     return <p className="label" style={{ display: "flex", gap: 6, alignItems: "center" }}><Icon name="image" size={16} />{t("imageNote")}</p>;
   }
   if (!src) return <div className="card" aria-busy="true" style={{ height: 180, display: "flex", alignItems: "center", justifyContent: "center" }}><Spinner /></div>;
-  return <img src={src} alt="" style={{ width: "100%", maxHeight: 360, objectFit: "contain", borderRadius: 12, background: "var(--surf2)" }}
+  return <img src={src} alt="" style={{ width: "100%", maxHeight: 360, objectFit: "contain", borderRadius: 16, background: "var(--surf2)", border: "1px solid var(--line)" }}
     onContextMenu={(e) => e.preventDefault()} draggable={false} />;
 }

@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, type Me } from "./api";
-import { setLang, t, money, type Lang } from "./i18n";
+import { setLang, t, money, type Lang, type TKey } from "./i18n";
 import { go, useRoute, type Route } from "./router";
 import { tg, setBackButton } from "./tg";
-import { Icon, ToastHost, Spinner } from "./ui";
+import { Icon, ToastHost, Spinner, type IconName } from "./ui";
 import Library from "./screens/Library";
 import Create from "./screens/Create";
 import Player from "./screens/Player";
@@ -13,6 +13,9 @@ import NewQuiz from "./screens/NewQuiz";
 import SplitQuiz from "./screens/SplitQuiz";
 import BattlePick from "./screens/BattlePick";
 import Avtotest from "./screens/Avtotest";
+import Premium from "./screens/Premium";
+import Profile from "./screens/Profile";
+import Flashcards from "./screens/Flashcards";
 
 /** q_<quiz id>, mistakes or create: from a t.me/<bot>/<app>?startapp=… link, or from
  *  /app/?s=… on the bot's web_app buttons (Telegram puts its own launch data in the hash,
@@ -24,9 +27,19 @@ function routeFromStartParam(): Route | null {
   if (p === "create") return { name: "create" };
   if (p === "new_file") return { name: "new", kind: "file" };
   if (p === "new_topic") return { name: "new", kind: "topic" };
+  if (p === "premium") return { name: "premium" };
+  if (p === "profile") return { name: "profile" };
+  if (p === "cards") return { name: "cards" };
   if (p === "avt_uz" || p === "avt_ru") return { name: "avtotest", lang: p === "avt_ru" ? "ru" : "uz" };
   return null;
 }
+
+const TABS: { name: "library" | "create" | "premium" | "profile"; icon: IconName; label: TKey }[] = [
+  { name: "library", icon: "book", label: "library" },
+  { name: "create", icon: "plusSquare", label: "create" },
+  { name: "premium", icon: "gem", label: "premium" },
+  { name: "profile", icon: "user", label: "profile" },
+];
 
 export default function App() {
   const route = useRoute();
@@ -46,9 +59,9 @@ export default function App() {
       .catch((e: ApiError) => setFatal(e.status === 401 ? t("openFromBot") : e.status === 0 ? t("offline") : t("loadError")));
   }, []);
 
-  // Telegram's back button on every screen but the two tabs.
+  // Telegram's back button on every screen but the four tabs.
   useEffect(() => {
-    const top = route.name === "library" || route.name === "create";
+    const top = TABS.some((x) => x.name === route.name);
     return setBackButton(top ? null : () => (history.length > 1 ? history.back() : go({ name: "library" }, true)));
   }, [route]);
 
@@ -73,19 +86,24 @@ export default function App() {
   if (route.name === "new") return <><NewQuiz key={route.kind} kind={route.kind} /><ToastHost /></>;
   if (route.name === "battle") return <><BattlePick me={me} /><ToastHost /></>;
   if (route.name === "avtotest") return <><Avtotest key={route.lang} lang={route.lang} /><ToastHost /></>;
+  if (route.name === "cards") return <><Flashcards key={route.quizId || ""} quizId={route.quizId} /><ToastHost /></>;
 
   const tab = route.name;
+  const nav = TABS.map((x) => (
+    <button key={x.name} className={x.name === "premium" ? "gold" : undefined} aria-current={tab === x.name ? "page" : undefined}
+      onClick={() => go({ name: x.name })}><Icon name={x.icon} /><span>{t(x.label)}</span></button>
+  ));
   return (
     <div className="shell">
       <aside className="sidebar">
         <div className="brand">SimpleQuiz</div>
         <nav aria-label="Asosiy">
-          <button aria-current={tab === "library" ? "page" : undefined} onClick={() => go({ name: "library" })}><Icon name="book" />{t("library")}</button>
-          <button aria-current={tab === "create" ? "page" : undefined} onClick={() => go({ name: "create" })}><Icon name="plusSquare" />{t("create")}</button>
-          <button onClick={() => go({ name: "mistakes" })}><Icon name="rotate" />{t("mistakes")}</button>
+          {nav}
+          <button onClick={() => go({ name: "cards" })}><Icon name="cards" /><span>{t("cards")}</span></button>
+          <button onClick={() => go({ name: "mistakes" })}><Icon name="rotate" /><span>{t("mistakes")}</span></button>
         </nav>
         <div className="who">
-          <span aria-hidden="true" style={{ width: 32, height: 32, borderRadius: "50%", background: "var(--surf3)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, color: "var(--text2)" }}>
+          <span className="avatar" aria-hidden="true" style={{ width: 34, height: 34, fontSize: 15 }}>
             {(me.first_name || "?")[0].toUpperCase()}
           </span>
           <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
@@ -94,10 +112,11 @@ export default function App() {
           </span>
         </div>
       </aside>
-      <div className="main">{tab === "library" ? <Library me={me} /> : <Create />}</div>
+      <div className="main">
+        {tab === "library" ? <Library me={me} /> : tab === "premium" ? <Premium /> : tab === "profile" ? <Profile me={me} /> : <Create />}
+      </div>
       <nav className="tabbar" aria-label="Asosiy">
-        <button aria-current={tab === "library" ? "page" : undefined} onClick={() => go({ name: "library" })}><Icon name="book" />{t("library")}</button>
-        <button aria-current={tab === "create" ? "page" : undefined} onClick={() => go({ name: "create" })}><Icon name="plusSquare" />{t("create")}</button>
+        {nav}
       </nav>
       <ToastHost />
     </div>

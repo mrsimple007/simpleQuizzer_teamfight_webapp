@@ -28,6 +28,16 @@ export type Avtotest = {
   lang: "uz" | "ru"; questions: number; exam_size: number; exam_max_mistakes: number; seconds: number; tickets: AvtTicket[];
 };
 
+export type PremiumState = { active: boolean; end: string | null; daily_left: number; daily_total: number };
+export type Plan = { key: "1_month" | "3_months" | "6_months" | "1_year"; months: number; price_uzs: number; full_uzs: number; discount_pct: number; per_month_uzs: number; best: boolean };
+export type Streak = { current: number; best: number; today: boolean; week: { day: string; active: boolean }[] };
+export type Profile = {
+  balance_uzs: number; premium: PremiumState; streak: Streak;
+  totals: { attempts: number; answered: number; correct: number; accuracy: number | null; created: number };
+};
+export type LeaderRow = { rank: number; first_name: string; correct: number; answered: number; is_me: boolean };
+export type Flashcard = { idx: number; question: string; answers: string[]; explanation: string | null; has_image: boolean };
+
 export type CreateOptions = {
   balance_uzs: number; premium: boolean; free_now: boolean; intro_left: number; daily_left: number;
   counts: number[]; default_questions: number; default_time: number; language: string;
@@ -107,6 +117,11 @@ export const api = {
   createQuiz: (body: { title: string; quiz_time: number; questions: { question: string; options: string[]; correct: number }[] }) =>
     call<{ id: string; questions: number }>("POST", "/quizzes", body),
   avtotest: (lang: string) => call<Avtotest>("GET", `/avtotest?lang=${encodeURIComponent(lang)}`),
+  premium: () => call<PremiumState & { plans: Plan[] }>("GET", "/premium"),
+  profile: () => call<Profile>("GET", "/profile"),
+  leaderboard: () => call<{ week_start: string; rows: LeaderRow[] }>("GET", "/leaderboard"),
+  decks: () => call<{ decks: { quiz_id: string; title: string; total: number; last_activity: string | null }[] }>("GET", "/flashcards"),
+  flashcards: (id: string) => call<{ id: string; title: string; cards: Flashcard[] }>("GET", `/flashcards/${encodeURIComponent(id)}`),
   avtotestExam: (lang: string) => call<{ quiz_id: string }>("POST", "/avtotest/exam", { lang }),
 };
 

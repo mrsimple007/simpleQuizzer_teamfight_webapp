@@ -146,6 +146,8 @@ api_user = library_api.make_auth(verify_init_data, SIGNER_LIST, ALLOW_UNVERIFIED
 app.include_router(library_api.build_router(api_user))
 import avtotest_api  # noqa: E402
 app.include_router(avtotest_api.build_router(api_user, SIGNER_LIST))
+import profile_api  # noqa: E402
+app.include_router(profile_api.build_router(api_user))
 
 # ==================== TEAM TEMPLATES ===================
 TEAM_TEMPLATES = [

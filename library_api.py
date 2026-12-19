@@ -441,6 +441,9 @@ def build_router(current_user: Callable) -> APIRouter:
             added = (await _run(lambda: _sb().rpc("record_quiz_answer", {
                 "p_user_id": uid, "p_quiz_id": quiz_id, "p_q_idx": body.idx, "p_choice": choice,
                 "p_correct": is_correct, "p_next_idx": pos}).execute())).data
+            if added:      # 🔥 streak / 🏆 board: each answer once (profile_api)
+                from profile_api import bump_activity_later
+                bump_activity_later(uid, 1, 1 if is_correct else 0)
             if added and not is_correct:
                 try:
                     await _run(lambda: _sb().rpc("record_quiz_mistake", {

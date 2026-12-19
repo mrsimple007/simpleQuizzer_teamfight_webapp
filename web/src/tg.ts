@@ -37,9 +37,9 @@ export function initTelegram(): void {
   try {
     tg?.ready();
     tg?.expand();
-    tg?.setHeaderColor?.("#111113");
-    tg?.setBackgroundColor?.("#111113");
-    tg?.setBottomBarColor?.("#111113");
+    tg?.setHeaderColor?.("#161c23");       // = --bg in styles.css
+    tg?.setBackgroundColor?.("#161c23");
+    tg?.setBottomBarColor?.("#161c23");
   } catch {
     /* older clients */
   }

@@ -6,6 +6,9 @@ import { getLastResult } from "../store";
 import { confirmDialog, shareQuiz, shareToGroup } from "../tg";
 import { Icon, toast } from "../ui";
 
+// Up to this many questions the answer map shows numbered chips; above it, small squares.
+const NUMBERED_MAX = 60;
+
 export default function Result() {
   const r = getLastResult();
   useEffect(() => {
@@ -14,6 +17,12 @@ export default function Result() {
   if (!r) return null;
 
   const pct = r.total ? Math.round((r.correct / r.total) * 100) : 0;
+  const tier = pct >= 85 ? "hi" : pct >= 60 ? "mid" : "lo";
+  const stars = pct >= 90 ? 3 : pct >= 70 ? 2 : pct >= 40 ? 1 : 0;
+  const emoji = pct === 100 ? "🏆" : tier === "hi" ? "🎉" : tier === "mid" ? "👍" : "💪";
+  const msg = pct === 100 ? t("resPerfect") : tier === "hi" ? t("resGreat") : tier === "mid" ? t("resGood") : t("resLow");
+  const perQ = r.total ? Math.round(r.seconds / r.total) : 0;
+  const numbered = r.cells.length <= NUMBERED_MAX;
   const cols = r.cells.length > 120 ? 14 : r.cells.length > 40 ? 10 : 8;
 
   const restart = async () => {
@@ -31,56 +40,69 @@ export default function Result() {
 
   return (
     <div className="screen">
-      <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 12px 0 20px", gap: 8 }}>
-        <span className="label ellipsis">{r.title}</span>
-        <button className="icon-btn" aria-label={t("close")} onClick={() => go({ name: "library" }, true)}><Icon name="x" /></button>
+      <header className="pl-head">
+        <span style={{ width: 44, flexShrink: 0 }} aria-hidden="true" />
+        <div className="pl-title">
+          <span className="ellipsis">{r.title}</span>
+          <span className="res-kind">{r.mode === "review" ? t("reviewDone") : t("testDone")}</span>
+        </div>
+        <button className="pl-btn" aria-label={t("close")} onClick={() => go({ name: "library" }, true)}><Icon name="x" /></button>
       </header>
 
-      <main className="screen-body" style={{ gap: 24 }}>
-        <div className="result-head">
-          <div className={`ring ${pct >= 85 ? "hi" : pct < 60 ? "lo" : ""}`} style={{ ["--p" as string]: pct }} role="img" aria-label={`${pct}%`}>
+      <main className="screen-body" style={{ gap: 16, paddingTop: 10 }}>
+        <section className={`res-hero ${tier}`}>
+          {tier === "hi" && <Sparkles />}
+          <div className="res-ring" style={{ ["--p" as string]: pct }} role="img" aria-label={`${pct}%`}>
             <div>
-              <b>{pct}%</b>
+              <b>{pct}<i>%</i></b>
               <span>{r.correct} / {r.total} {t("rightShort")}</span>
             </div>
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <h1 className="result-msg">{pct >= 85 ? t("resGreat") : pct >= 60 ? t("resGood") : t("resLow")}</h1>
-            <span className="dim" style={{ fontSize: 14 }}>{r.mode === "review" ? t("reviewDone") : t("testDone")}</span>
+          <div className="res-stars" aria-label={`${stars} / 3`}>
+            {[0, 1, 2].map((i) => <span key={i} className={i < stars ? "on" : ""} style={{ animationDelay: `${520 + i * 140}ms` }}>★</span>)}
           </div>
-        </div>
-
-        <section className="card" aria-label={t("question", { n: "" })} style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
-          <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: 3 }}>
-            {r.cells.map((c, i) => (
-              <span key={i} title={String(i + 1)} style={{ aspectRatio: "1", borderRadius: 3, background: c === "ok" ? "var(--ok)" : c === "bad" ? "var(--bad)" : "var(--skip)", opacity: c === "ok" ? 0.85 : 1 }} />
-            ))}
-          </div>
-          <div className="dim" style={{ display: "flex", gap: 16, fontSize: 13, flexWrap: "wrap" }}>
-            <Legend color="var(--ok)" label={t("right")} />
-            <Legend color="var(--bad)" label={t("wrong")} />
-            <Legend color="var(--skip)" label={t("skipped")} />
-          </div>
+          <h1 className="res-msg"><span aria-hidden="true">{emoji}</span> {msg}</h1>
         </section>
 
-        <dl style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
-          <Stat label={t("wrong")} value={String(r.wrong)} />
-          <Stat label={t("skipped")} value={String(r.skipped)} />
-          <Stat label={t("time")} value={duration(r.seconds)} />
-        </dl>
+        <div className="res-stats">
+          <Stat tone="ok" icon="✓" label={t("right")} value={String(r.correct)} />
+          <Stat tone="bad" icon="✕" label={t("wrong")} value={String(r.wrong)} />
+          <Stat tone="skip" icon="»" label={t("skipped")} value={String(r.skipped)} />
+          <Stat tone="time" icon="⏱" label={t("time")} value={duration(r.seconds)} sub={r.total ? t("resPerQ", { s: perQ }) : undefined} />
+        </div>
+
+        <section className="res-map" aria-label={t("resMap")}>
+          <div className="res-map-head">
+            <span className="res-map-title">{t("resMap")}</span>
+            <span className="res-legend">
+              <i className="ok" />{r.correct}
+              <i className="bad" />{r.wrong}
+              {r.skipped > 0 && <><i className="skip" />{r.skipped}</>}
+            </span>
+          </div>
+          {numbered ? (
+            <div className="res-chips">
+              {r.cells.map((c, i) => <span key={i} className={`chip sm ${c === "ok" ? "ok" : c === "bad" ? "bad" : ""}`}>{i + 1}</span>)}
+            </div>
+          ) : (
+            <div className="res-dots" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+              {r.cells.map((c, i) => <span key={i} title={String(i + 1)} className={c} />)}
+            </div>
+          )}
+        </section>
       </main>
 
-      <footer className="screen-foot" style={{ flexDirection: "column" }}>
+      <footer className="screen-foot pl-foot" style={{ flexDirection: "column" }}>
         {r.wrong > 0 && (
           <button className="btn btn-primary btn-lg btn-block" onClick={() => go({ name: "mistakes", quizId: r.quizId }, true)}>
-            {t("reviewMistakesN", { n: r.wrong })}
+            <span aria-hidden="true">🧠</span> {t("reviewMistakesN", { n: r.wrong })}
           </button>
         )}
         {r.mode === "quiz" ? (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
-            <button className="btn btn-secondary" onClick={restart}><Icon name="rotate" />{t("restart")}</button>
-            <button className="btn btn-secondary" onClick={share}><Icon name="send" />{t("share")}</button>
-            <button className="btn btn-secondary" style={{ gridColumn: "1 / -1" }} onClick={toGroup}><Icon name="users" />{t("shareGroup")}</button>
+          <div className="res-actions">
+            <button className="res-act" onClick={restart}><span className="i blue"><Icon name="rotate" /></span>{t("restart")}</button>
+            <button className="res-act" onClick={share}><span className="i green"><Icon name="send" /></span>{t("share")}</button>
+            <button className="res-act" onClick={toGroup}><span className="i purple"><Icon name="users" /></span>{t("shareGroup")}</button>
           </div>
         ) : (
           <button className={`btn ${r.wrong > 0 ? "btn-secondary" : "btn-primary btn-lg"} btn-block`} onClick={() => go({ name: "library" }, true)}>{t("backToLibrary")}</button>
@@ -90,15 +112,27 @@ export default function Result() {
   );
 }
 
-function Legend({ color, label }: { color: string; label: string }) {
-  return <span style={{ display: "flex", alignItems: "center", gap: 6 }}><span style={{ width: 8, height: 8, borderRadius: 2, background: color }} />{label}</span>;
+function Stat({ tone, icon, label, value, sub }: { tone: string; icon: string; label: string; value: string; sub?: string }) {
+  return (
+    <div className={`res-stat ${tone}`}>
+      <span className="ic" aria-hidden="true">{icon}</span>
+      <div style={{ minWidth: 0 }}>
+        <b className="v">{value}</b>
+        <span className="l">{label}</span>
+        {sub && <span className="s">{sub}</span>}
+      </div>
+    </div>
+  );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Sparkles() {
+  const spots = [
+    { l: "12%", t: "16%", d: 0, s: 18 }, { l: "84%", t: "12%", d: 300, s: 22 }, { l: "8%", t: "58%", d: 600, s: 14 },
+    { l: "90%", t: "52%", d: 150, s: 16 }, { l: "22%", t: "84%", d: 450, s: 12 }, { l: "78%", t: "82%", d: 750, s: 14 },
+  ];
   return (
-    <div className="card" style={{ padding: 14, borderRadius: 16 }}>
-      <dt className="label">{label}</dt>
-      <dd className="serif" style={{ marginTop: 4, fontSize: 24, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{value}</dd>
+    <div className="res-sparks" aria-hidden="true">
+      {spots.map((p, i) => <span key={i} style={{ left: p.l, top: p.t, fontSize: p.s, animationDelay: `${p.d}ms` }}>✦</span>)}
     </div>
   );
 }

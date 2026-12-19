@@ -30,6 +30,37 @@ def enabled() -> bool:
     return os.getenv("GAME_ENABLED", "") == "1"
 
 
+def phase2() -> bool:
+    """Ball, the university rating, "Kunlik 10" and the weekly plan (needs the phase 2
+    migration). Only with the game itself on."""
+    return enabled() and os.getenv("GAME_PHASE2", "") == "1"
+
+
+_premium_cache: Dict[int, tuple] = {}
+PREMIUM_TTL = 300
+
+
+async def is_premium(user_id: int) -> bool:
+    """Premium decides the Avtotest ball limit. Cached 5 min; any error counts as free."""
+    hit = _premium_cache.get(user_id)
+    if hit and hit[0] > time.time():
+        return hit[1]
+    try:
+        r = await lib._run(lambda: lib._sb().table("simplequizzer_users")
+                           .select("subscription_end,daily_free_quizzes_used,last_free_quiz_reset")
+                           .eq("user_id", str(user_id)).limit(1).execute())
+        value = bool(r.data) and bool(lib._free_state(r.data[0])["premium"])
+    except Exception as e:
+        logger.warning(f"[GAME] premium check failed for {user_id}: {e}")
+        value = False
+    _premium_cache[user_id] = (time.time() + PREMIUM_TTL, value)
+    if len(_premium_cache) > 20000:
+        now = time.time()
+        for k in [k for k, v in _premium_cache.items() if v[0] <= now]:
+            _premium_cache.pop(k, None)
+    return value
+
+
 async def _rpc(name: str, params: Dict) -> Any:
     return (await lib._run(lambda: lib._sb().rpc(name, params).execute())).data
 
@@ -48,11 +79,18 @@ def _later(coro_fn: Callable[[], Any], what: str) -> None:
 
 # ── hooks called by library_api ─────────────────────────────────────────────────────
 
-def answer_later(user_id: int, is_correct: bool) -> None:
-    """One newly recorded answer: 🔥 streak row always, XP and counters when the game is on."""
+def answer_later(user_id: int, is_correct: bool, avt_quiz_id: Optional[str] = None) -> None:
+    """One newly recorded answer: 🔥 streak row always, XP and counters when the game is on,
+    and in phase 2 Avtotest ball for a right answer in an Avtotest ticket or exam."""
     if not enabled():
         prof.bump_activity_later(user_id, 1, 1 if is_correct else 0)
         return
+    if is_correct and avt_quiz_id and phase2():
+        async def avt():
+            cap = game.avt_cap(await is_premium(user_id))
+            await _rpc("game_avt_ball", {"p_user_id": user_id, "p_quiz_id": str(avt_quiz_id),
+                                         "p_ball": game.AVT_BALL, "p_cap": cap})
+        _later(avt, "avt ball")
 
     async def work():
         try:
@@ -70,6 +108,9 @@ def answer_later(user_id: int, is_correct: bool) -> None:
 def finish_later(user_id: int, correct: int, total: int, exam_passed: bool = False) -> None:
     if not enabled():
         return
+    if exam_passed and phase2():
+        _later(lambda: _rpc("game_award_ball", {"p_user_id": user_id, "p_ball": game.EXAM_BALL,
+                                                "p_kind": "exam", "p_kind_cap": game.EXAM_BALL}), "exam ball")
     _later(lambda: _rpc("game_award", {
         "p_user_id": user_id, "p_xp": game.XP_FINISH, "p_stars": 0, "p_reason": "finish",
         "p_counters": game.finish_counters(correct, total, exam_passed)}), "finish")
@@ -86,6 +127,9 @@ def created_later(user_id: int) -> None:
 def mistake_fixed_later(user_id: int) -> None:
     if not enabled():
         return
+    if phase2():
+        _later(lambda: _rpc("game_award_ball", {"p_user_id": user_id, "p_ball": game.FIX_BALL,
+                                                "p_kind": "fix", "p_kind_cap": game.FIX_CAP}), "fix ball")
     _later(lambda: _rpc("game_award", {
         "p_user_id": user_id, "p_xp": 0, "p_stars": 0, "p_reason": "fixed",
         "p_counters": {"fixed": 1}}), "fixed")
@@ -134,6 +178,32 @@ class FrameBody(BaseModel):
 
 class HiddenBody(BaseModel):
     hidden: bool
+
+
+async def player_card(r: Dict, score: int) -> Dict:
+    """A player's public card from a board row (first name, rank, score; game profile)."""
+    other = int(r["user_id"])
+    row = await _profile_row(other)
+    today = prof.today_tashkent()
+    frozen = [d for d in (game.parse_date(x) for x in (row.get("frozen_days") or [])) if d]
+    streak = prof.streak_of(await prof._activity_days(other, today), today, frozen)
+    held = int(row.get("badges") or 0)
+    lvl = game.level_of(int(row.get("xp") or 0))
+    return {"first_name": str(r.get("first_name") or "")[:32], "is_me": bool(r.get("is_me")),
+            "rank": int(r["rank"]), "correct": score, "level": lvl["level"], "into": lvl["into"],
+            "need": lvl["need"], "frame": int(row.get("frame") or 0),
+            "streak": {"current": streak["current"], "best": streak["best"]},
+            "badges": game.badge_keys(held), "badges_total": len(game.BADGES)}
+
+
+def pick_row(rows: List[Dict], pos: int, name: str) -> Dict:
+    """The row the app tapped: it must still be at `pos` with the same first name."""
+    if not 0 <= pos < len(rows) or str(rows[pos].get("first_name") or "")[:32] != name[:32]:
+        raise HTTPException(409, "Rating changed")
+    r = rows[pos]
+    if r.get("hidden") and not r.get("is_me"):
+        raise HTTPException(403, "Hidden profile")
+    return r
 
 
 # ── this week's rating with frames and levels; player cards ─────────────────────────
@@ -217,6 +287,12 @@ def build_router(current_user: Callable) -> APIRouter:
             "level_up": level_up,
             "frame": int(row.get("frame") or 0),
             "hidden": bool(row.get("hidden")),
+            "phase2": phase2(),
+            "ball_today": int(((row.get("day_counts") or {}) if str(row.get("cnt_day") or "")[:10] == today.isoformat()
+                               else {}).get("b_total") or 0),
+            "ball_cap": game.BALL_TOTAL_CAP,
+            "university_id": row.get("university_id"),
+            "remind_off": bool(row.get("remind_off")),
             "shop": game.shop_view(stars, freezes, int(row.get("owned") or 0), int(row.get("frame") or 0)),
         }
 
@@ -275,26 +351,7 @@ def build_router(current_user: Callable) -> APIRouter:
         `pos` and `name` come from the board the app shows; if the board moved since, 409."""
         _guard()
         uid = user["id"]
-        rows = await week_board(uid, prof.LEADERBOARD_SIZE)
-        if not 0 <= pos < len(rows):
-            raise HTTPException(409, "Rating changed")
-        r = rows[pos]
-        first = str(r.get("first_name") or "")[:32]
-        if first != name[:32]:
-            raise HTTPException(409, "Rating changed")
-        if r.get("hidden") and not r.get("is_me"):
-            raise HTTPException(403, "Hidden profile")
-        other = int(r["user_id"])
-        row = await _profile_row(other)
-        today = prof.today_tashkent()
-        frozen = [d for d in (game.parse_date(x) for x in (row.get("frozen_days") or [])) if d]
-        streak = prof.streak_of(await prof._activity_days(other, today), today, frozen)
-        held = int(row.get("badges") or 0)
-        lvl = game.level_of(int(row.get("xp") or 0))
-        return {"first_name": first, "is_me": bool(r.get("is_me")), "rank": int(r["rank"]),
-                "correct": int(r.get("correct") or 0), "level": lvl["level"], "into": lvl["into"],
-                "need": lvl["need"], "frame": int(row.get("frame") or 0),
-                "streak": {"current": streak["current"], "best": streak["best"]},
-                "badges": game.badge_keys(held), "badges_total": len(game.BADGES)}
+        r = pick_row(await week_board(uid, prof.LEADERBOARD_SIZE), pos, name)
+        return await player_card(r, int(r.get("correct") or 0))
 
     return router

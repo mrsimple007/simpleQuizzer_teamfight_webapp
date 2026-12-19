@@ -60,6 +60,29 @@ export default function Library({ me }: { me: Me }) {
       {g && <GameBar g={g} onOpen={() => go({ name: "profile" })} onGift={openGift} />}
       {g && giftOpen && <GiftSheet g={g} onClose={closeGift} />}
 
+      {g?.phase2 && (
+        <div className="p2-home">
+          <button className="hero-tile honey p2-daily" onClick={() => go({ name: "daily" })}>
+            <span style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start", maxWidth: "66%" }}>
+              <span className="tag">{t("gDailyTag")}</span>
+              <span>
+                <span className="t" style={{ display: "block" }}>{t("gDaily")}</span>
+                <span className="s" style={{ display: "block" }}>{t("gDailySub")}</span>
+              </span>
+            </span>
+            <span className="art" aria-hidden="true">🗓️</span>
+          </button>
+          <button className="otm-banner" onClick={() => go({ name: "otm" })}>
+            <span className="e" aria-hidden="true">🏛</span>
+            <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 1, textAlign: "left" }}>
+              <b className="ellipsis">{t("gOtmTitle")}</b>
+              <span className="ellipsis">{g.university_id ? t("gOtmBannerMine", { n: g.ball_today || 0, cap: g.ball_cap || 300 }) : t("gOtmPickSub")}</span>
+            </span>
+            <Icon name="chevron" />
+          </button>
+        </div>
+      )}
+
       {err && (
         <div className="card pad" style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <span style={{ flex: 1 }} className="dim">{err}</span>

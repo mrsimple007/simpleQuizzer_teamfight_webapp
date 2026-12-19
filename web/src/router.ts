@@ -13,7 +13,10 @@ export type Route =
   | { name: "avtotest"; lang: "uz" | "ru" }
   | { name: "premium" }
   | { name: "profile" }
-  | { name: "cards"; quizId?: string };
+  | { name: "cards"; quizId?: string }
+  | { name: "otm" }
+  | { name: "otmUni"; id: number }
+  | { name: "daily" };
 
 export function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
@@ -29,6 +32,8 @@ export function parse(hash: string): Route {
     case "premium": return { name: "premium" };
     case "profile": return { name: "profile" };
     case "cards": return { name: "cards", quizId: parts[1] };
+    case "otm": return Number(parts[1]) > 0 ? { name: "otmUni", id: Number(parts[1]) } : { name: "otm" };
+    case "daily": return { name: "daily" };
     default: return { name: "library" };
   }
 }
@@ -40,6 +45,7 @@ export function href(r: Route): string {
     case "new": return `#/new/${r.kind}`;
     case "avtotest": return `#/avtotest/${r.lang}`;
     case "cards": return r.quizId ? `#/cards/${encodeURIComponent(r.quizId)}` : "#/cards";
+    case "otmUni": return `#/otm/${r.id}`;
     default: return `#/${r.name}`;
   }
 }

@@ -19,6 +19,32 @@ STARS_CREATE = 5
 CREATE_CAP = 3
 LEVEL_STARS = 20        # ⭐ per level gained
 
+# Phase 2: ball (the university score). Every ball is also XP. Limits per Tashkent day;
+# the database applies them (migrations/2026-12-21_game_phase2.sql).
+BALL_TOTAL_CAP = 300
+DAILY_RIGHT_BALL = 10      # per right answer in "Kunlik 10"; +20 for answering all (SQL)
+AVT_BALL = 5               # per right Avtotest answer
+AVT_CAP_FREE = 50
+AVT_CAP_PREMIUM = 100
+EXAM_BALL = 20             # passing an Avtotest exam, once a day
+FIX_BALL = 5               # per mistake fixed in review
+FIX_CAP = 50
+DAILY_MIN_GAP_MS = 1500    # faster answers count for the streak, not for ball
+DAILY_LANGS = ("uz", "ru", "en")
+UNIVERSITY_KINDS = ("Davlat", "Xususiy", "Filial", "Boshqa")
+WEEK_PLAN = {"key": "1_week", "days": 7, "price_uzs": 10000}   # sold in the bot
+
+
+def avt_cap(premium: bool) -> int:
+    return AVT_CAP_PREMIUM if premium else AVT_CAP_FREE
+
+
+def daily_public(questions: List[Dict]) -> List[Dict]:
+    """What the app may see of a daily set: no answers, no source quiz."""
+    return [{"idx": i, "question": str(q.get("question") or ""),
+             "options": [str(o) for o in (q.get("options") or [])]} for i, q in enumerate(questions)]
+
+
 # Daily gift: ⭐ for days 1..7; day 7 also gives a streak freeze (database side)
 GIFT_REWARDS = [10, 15, 20, 25, 30, 40, 50]
 

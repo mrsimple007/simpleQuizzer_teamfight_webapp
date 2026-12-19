@@ -1,0 +1,239 @@
+"""🏛 Gamification phase 2 API: the university (OTM) rating, "Kunlik 10" (the shared daily
+set) and reminder settings. Rules: game.py; database: bot repo
+migrations/2026-12-21_game_phase2.sql. Off (404) unless GAME_ENABLED=1 and GAME_PHASE2=1.
+
+The user id comes from verified initData; answers to the daily set never reach the app
+before the user answers; boards carry first names only and user ids stay here.
+"""
+import logging
+import time
+from datetime import timedelta
+from typing import Callable, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+import game
+import game_api as g
+import library_api as lib
+import profile_api as prof
+
+logger = logging.getLogger(__name__)
+
+BOARD_TTL = 60                      # the OTM board is the same for everyone: cache it
+_board: Dict[str, object] = {"at": 0.0, "rows": []}
+_unis: Dict[str, object] = {"at": 0.0, "rows": []}
+STUDENTS = 20
+
+
+async def otm_board() -> List[Dict]:
+    if time.time() - float(_board["at"]) < BOARD_TTL:
+        return list(_board["rows"])
+    rows = await g._rpc("otm_week_board", {}) or []
+    _board.update(at=time.time(), rows=rows)
+    return list(rows)
+
+
+async def universities() -> List[Dict]:
+    if time.time() - float(_unis["at"]) < 3600 and _unis["rows"]:
+        return list(_unis["rows"])
+    r = await lib._run(lambda: lib._sb().table("universities_simplequiz")
+                       .select("id,name,short,region,kind").eq("active", True).order("id").execute())
+    _unis.update(at=time.time(), rows=r.data or [])
+    return list(_unis["rows"])
+
+
+def uni_view(u: Dict) -> Dict:
+    return {"id": int(u.get("university_id") or u.get("id")), "name": str(u.get("name") or ""),
+            "short": str(u.get("short") or ""), "region": str(u.get("region") or ""),
+            "kind": str(u.get("kind") or "")}
+
+
+async def user_lang(user_id: int) -> str:
+    try:
+        r = await lib._run(lambda: lib._sb().table("simplequizzer_users").select("language")
+                           .eq("user_id", str(user_id)).limit(1).execute())
+        lang = (r.data[0].get("language") if r.data else None) or "uz"
+    except Exception:
+        lang = "uz"
+    return lang if lang in game.DAILY_LANGS else "uz"
+
+
+async def today_lang(user_id: int, today: str) -> Optional[str]:
+    """The language the user already plays today's set in (one set per day)."""
+    r = await lib._run(lambda: lib._sb().table("daily_answers_simplequiz").select("lang")
+                       .eq("user_id", user_id).eq("day", today).limit(1).execute())
+    return r.data[0]["lang"] if r.data else None
+
+
+async def daily_set(lang: str, today: str) -> tuple:
+    """(lang, questions): the user's language, or Uzbek if that set can't be made."""
+    qs = await g._rpc("daily_build", {"p_day": today, "p_lang": lang}) or []
+    if not qs and lang != "uz":
+        lang = "uz"
+        qs = await g._rpc("daily_build", {"p_day": today, "p_lang": lang}) or []
+    return lang, qs
+
+
+class UniBody(BaseModel):
+    id: int = Field(ge=1, le=32000)
+
+
+class DailyAnswerBody(BaseModel):
+    lang: str = Field(max_length=2)
+    idx: int = Field(ge=0, le=19)
+    choice: int = Field(ge=0, le=9)
+
+
+class ReportBody(BaseModel):
+    lang: str = Field(max_length=2)
+    idx: int = Field(ge=0, le=19)
+
+
+class RemindBody(BaseModel):
+    off: bool
+
+
+def build_router(current_user: Callable) -> APIRouter:
+    router = APIRouter(prefix="/api/game")
+
+    def _guard():
+        if not g.phase2():
+            raise HTTPException(404, "Not found")
+
+    # ── universities ──
+
+    @router.get("/universities")
+    async def list_universities(user: Dict = Depends(current_user)):
+        _guard()
+        return {"items": [uni_view(u) for u in await universities()]}
+
+    @router.post("/university")
+    async def set_university(body: UniBody, user: Dict = Depends(current_user)):
+        _guard()
+        r = await g._rpc("game_set_university", {"p_user_id": user["id"], "p_university_id": body.id}) or {}
+        if not r.get("ok"):
+            code = 409 if r.get("reason") == "too_soon" else 400
+            raise HTTPException(code, r.get("reason") or "failed")
+        _board["at"] = 0.0
+        return {"ok": True, "university_id": r.get("university_id"), "next_change_at": r.get("next_change_at")}
+
+    @router.get("/otm")
+    async def otm(user: Dict = Depends(current_user)):
+        """This week's podium and list, and the user's own university."""
+        _guard()
+        uid = user["id"]
+        board = await otm_board()
+        row = await g._profile_row(uid)
+        mine_id = row.get("university_id")
+        mine = None
+        if mine_id:
+            hit = next((b for b in board if int(b["university_id"]) == int(mine_id)), None)
+            uni = next((u for u in await universities() if int(u["id"]) == int(mine_id)), None)
+            if uni:
+                set_at = row.get("university_set_at")
+                mine = {**uni_view(uni), "rank": int(hit["rank"]) if hit else None,
+                        "score": int(hit["score"]) if hit else 0, "members": int(hit["members"]) if hit else 0,
+                        "set_at": set_at}
+        today = prof.today_tashkent()
+        counts = (row.get("day_counts") or {}) if str(row.get("cnt_day") or "")[:10] == today.isoformat() else {}
+        return {
+            "week_start": (today - timedelta(days=today.weekday())).isoformat(),
+            "board": [{**uni_view(b), "rank": int(b["rank"]), "score": int(b["score"]), "members": int(b["members"])}
+                      for b in board[:50]],
+            "total": len(board),
+            "mine": mine,
+            "ball_today": int(counts.get("b_total") or 0), "ball_cap": game.BALL_TOTAL_CAP,
+        }
+
+    @router.get("/otm/{uni_id}")
+    async def otm_page(uni_id: int, user: Dict = Depends(current_user)):
+        """One university: its place this week and its top students (first names only)."""
+        _guard()
+        uni = next((u for u in await universities() if int(u["id"]) == uni_id), None)
+        if not uni:
+            raise HTTPException(404, "Unknown university")
+        hit = next((b for b in await otm_board() if int(b["university_id"]) == uni_id), None)
+        rows = await g._rpc("otm_students", {"p_university_id": uni_id, "p_user_id": user["id"],
+                                             "p_limit": STUDENTS}) or []
+        return {
+            **uni_view(uni), "rank": int(hit["rank"]) if hit else None,
+            "score": int(hit["score"]) if hit else 0, "members": int(hit["members"]) if hit else 0,
+            "students": [{"pos": i, "rank": int(r["rank"]), "first_name": str(r.get("first_name") or "")[:32],
+                          "ball": int(r.get("ball") or 0), "is_me": bool(r.get("is_me")),
+                          "level": game.level_of(int(r.get("xp") or 0))["level"], "frame": int(r.get("frame") or 0),
+                          "can_open": bool(r.get("is_me")) or not r.get("hidden")} for i, r in enumerate(rows)],
+        }
+
+    @router.get("/otm/{uni_id}/player/{pos}")
+    async def otm_player(uni_id: int, pos: int, name: str = "", user: Dict = Depends(current_user)):
+        _guard()
+        rows = await g._rpc("otm_students", {"p_university_id": uni_id, "p_user_id": user["id"],
+                                             "p_limit": STUDENTS}) or []
+        r = g.pick_row(rows, pos, name)
+        return await g.player_card(r, int(r.get("ball") or 0))
+
+    # ── "Kunlik 10" ──
+
+    @router.get("/daily")
+    async def daily(user: Dict = Depends(current_user)):
+        _guard()
+        uid = user["id"]
+        today = prof.today_tashkent().isoformat()
+        lang = await today_lang(uid, today) or await user_lang(uid)
+        lang, qs = await daily_set(lang, today)
+        if not qs:
+            return {"day": today, "lang": lang, "questions": [], "answers": {}, "reported": []}
+        await g._rpc("game_daily_seen", {"p_user_id": uid})
+        r = await lib._run(lambda: lib._sb().table("daily_answers_simplequiz")
+                           .select("idx,choice,correct,counted").eq("user_id", uid).eq("day", today).execute())
+        answers = {}
+        for a in r.data or []:
+            i = int(a["idx"])
+            if 0 <= i < len(qs):
+                q = qs[i]
+                answers[str(i)] = {"choice": a["choice"], "correct": a["correct"], "counted": a["counted"],
+                                   "answer": q.get("answer"), "explanation": q.get("explanation") or None}
+        rep = await lib._run(lambda: lib._sb().table("daily_reports_simplequiz").select("idx")
+                             .eq("day", today).eq("lang", lang).eq("user_id", uid).execute())
+        return {"day": today, "lang": lang, "questions": game.daily_public(qs), "answers": answers,
+                "reported": sorted({int(x["idx"]) for x in rep.data or []})}
+
+    @router.post("/daily/answer")
+    async def daily_answer(body: DailyAnswerBody, user: Dict = Depends(current_user)):
+        _guard()
+        if body.lang not in game.DAILY_LANGS:
+            raise HTTPException(400, "Bad language")
+        r = await g._rpc("game_daily_answer", {"p_user_id": user["id"], "p_lang": body.lang, "p_idx": body.idx,
+                                               "p_choice": body.choice, "p_min_gap_ms": game.DAILY_MIN_GAP_MS}) or {}
+        if not r.get("ok"):
+            raise HTTPException(409, r.get("reason") or "failed")
+        return {"correct": bool(r["correct"]), "answer": int(r["answer"]), "explanation": r.get("explanation") or None,
+                "counted": bool(r["counted"]), "ball_added": int(r.get("ball_added") or 0),
+                "answered": int(r["answered"]), "right": int(r["right"]), "total": int(r["total"])}
+
+    @router.post("/daily/report")
+    async def daily_report(body: ReportBody, user: Dict = Depends(current_user)):
+        """"⚠️ Xato savol": only after answering that question; one report per user."""
+        _guard()
+        uid = user["id"]
+        today = prof.today_tashkent().isoformat()
+        a = await lib._run(lambda: lib._sb().table("daily_answers_simplequiz").select("idx")
+                           .eq("user_id", uid).eq("day", today).eq("lang", body.lang).eq("idx", body.idx)
+                           .limit(1).execute())
+        if not a.data:
+            raise HTTPException(409, "Answer it first")
+        await lib._run(lambda: lib._sb().table("daily_reports_simplequiz").upsert(
+            {"day": today, "lang": body.lang, "idx": body.idx, "user_id": uid},
+            on_conflict="day,lang,idx,user_id", ignore_duplicates=True).execute())
+        return {"ok": True}
+
+    # ── reminders ──
+
+    @router.post("/remind")
+    async def remind(body: RemindBody, user: Dict = Depends(current_user)):
+        _guard()
+        off = await g._rpc("game_set_remind", {"p_user_id": user["id"], "p_off": body.off})
+        return {"remind_off": bool(off)}
+
+    return router

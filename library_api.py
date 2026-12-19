@@ -446,7 +446,8 @@ def build_router(current_user: Callable) -> APIRouter:
                 "p_correct": is_correct, "p_next_idx": pos}).execute())).data
             if added:      # 🔥 streak / 🏆 board / 🎮 XP: each answer once (game_api, profile_api)
                 import game_api
-                game_api.answer_later(uid, is_correct)
+                avt = isinstance((row.get("quiz_data") or {}).get("avtotest"), dict)
+                game_api.answer_later(uid, is_correct, quiz_id if avt else None)
             if added and not is_correct:
                 try:
                     await _run(lambda: _sb().rpc("record_quiz_mistake", {

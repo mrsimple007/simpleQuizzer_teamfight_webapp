@@ -305,13 +305,15 @@ export function Shop({ g, letter }: { g: GameState; letter: string }) {
 
 // ── 👤 a player's card, opened from this week's rating ──
 
-export function PlayerSheet({ pos, name, onClose, onStale }: {
+export function PlayerSheet({ pos, name, onClose, onStale, load, ball }: {
   pos: number; name: string; onClose: () => void; onStale: () => void;
+  load?: () => Promise<PlayerCard>;     // a university's page passes its own loader
+  ball?: boolean;                       // the score is ball, not correct answers
 }) {
   const [c, setC] = useState<PlayerCard | null>(null);
 
   useEffect(() => {
-    api.player(pos, name).then(setC).catch((e: ApiError) => {
+    (load ? load() : api.player(pos, name)).then(setC).catch((e: ApiError) => {
       if (e.status === 409) { toast(t("gBoardMoved")); onStale(); }
       else if (e.status === 403) toast(t("gHiddenCard"));
       else toast(e.status === 0 ? t("offline") : t("loadError"), "bad");
@@ -334,7 +336,7 @@ export function PlayerSheet({ pos, name, onClose, onStale }: {
             <div className="pc-head">
               <GameAvatar letter={(c.first_name || "?")[0].toUpperCase()} level={c.level} into={c.into} need={c.need} frame={c.frame} size={84} />
               <h2 className="ellipsis">{c.first_name}{c.is_me ? ` (${t("lbYou")})` : ""}</h2>
-              <span className="dim num">#{c.rank} · {t("correctN", { n: c.correct })}</span>
+              <span className="dim num">#{c.rank} · {ball ? t("ballN", { n: c.correct }) : t("correctN", { n: c.correct })}</span>
               {c.frame > 0 && <span className="pc-frame">{t(("frame_" + c.frame) as TKey)}</span>}
             </div>
             <div className="pc-stats">
@@ -387,5 +389,46 @@ export function PrivacyRow({ g }: { g: GameState }) {
       </span>
       <span className={`switch ${g.hidden ? "on" : ""}`} aria-hidden="true"><span /></span>
     </button>
+  );
+}
+
+/** 🔔 Evening reminders (20:00 in the bot): on by default, one switch to turn them off. */
+export function RemindRow({ g }: { g: GameState }) {
+  const [busy, setBusy] = useState(false);
+  const on = !g.remind_off;
+  const flip = async () => {
+    setBusy(true);
+    try {
+      const r = await api.remind(on);
+      haptic.tap();
+      patchGame({ remind_off: r.remind_off });
+    } catch {
+      toast(t("loadError"), "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button className="row-link" role="switch" aria-checked={on} onClick={flip} disabled={busy}>
+      <span className="badge slate" aria-hidden="true">{on ? "🔔" : "🔕"}</span>
+      <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+        <span style={{ fontWeight: 900 }}>{t("gRemind")}</span>
+        <span className="label">{t("gRemindSub")}</span>
+      </span>
+      <span className={`switch ${on ? "on" : ""}`} aria-hidden="true"><span /></span>
+    </button>
+  );
+}
+
+/** Today's ball toward the university, out of the daily cap. */
+export function BallMeter({ today, cap }: { today: number; cap: number }) {
+  const pct = cap ? Math.min(100, (today / cap) * 100) : 0;
+  return (
+    <div className="ball-meter" role="progressbar" aria-valuemin={0} aria-valuemax={cap} aria-valuenow={today}
+      aria-label={t("gBallToday")}>
+      <span className="k">🏛 {t("gBallToday")}</span>
+      <span className="track"><span className="fill" style={{ width: pct + "%" }} /></span>
+      <span className="v num">{today}<i>/{cap}</i></span>
+    </div>
   );
 }

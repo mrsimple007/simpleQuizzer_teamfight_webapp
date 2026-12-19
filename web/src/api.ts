@@ -37,7 +37,27 @@ export type GameState = {
   xp: number; level: number; into: number; need: number; stars: number; freezes: number; frozen_today: string[];
   streak: Streak; gift: { claimed_today: boolean; step: number; rewards: number[] };
   badges: GameBadge[]; new_badges: string[]; level_up: boolean; frame: number; hidden: boolean; shop: ShopItem[];
+  // phase 2 (🏛 university rating, "Kunlik 10", reminders); phase2 false: none of it is shown
+  phase2?: boolean; ball_today?: number; ball_cap?: number; university_id?: number | null; remind_off?: boolean;
 };
+export type University = { id: number; name: string; short: string; region: string; kind: string };
+export type OtmRow = University & { rank: number; score: number; members: number };
+export type Otm = {
+  week_start: string; board: OtmRow[]; total: number; ball_today: number; ball_cap: number;
+  mine: (University & { rank: number | null; score: number; members: number; set_at: string | null }) | null;
+};
+export type OtmStudent = { pos: number; rank: number; first_name: string; ball: number; is_me: boolean; level: number; frame: number; can_open: boolean };
+export type OtmPage = University & { rank: number | null; score: number; members: number; students: OtmStudent[] };
+export type DailyPast = { choice: number; correct: boolean; counted: boolean; answer: number; explanation: string | null };
+export type Daily = {
+  day: string; lang: string; questions: { idx: number; question: string; options: string[] }[];
+  answers: Record<string, DailyPast>; reported: number[];
+};
+export type DailyReveal = {
+  correct: boolean; answer: number; explanation: string | null; counted: boolean; ball_added: number;
+  answered: number; right: number; total: number;
+};
+export type WeekPlan = { key: "1_week"; days: number; price_uzs: number };
 export type GiftResult = { claimed: boolean; step: number; stars_added: number; freeze_added: number; stars: number; freezes: number };
 export type Profile = {
   balance_uzs: number; premium: PremiumState; streak: Streak;
@@ -133,7 +153,7 @@ export const api = {
   createQuiz: (body: { title: string; quiz_time: number; questions: { question: string; options: string[]; correct: number }[] }) =>
     call<{ id: string; questions: number }>("POST", "/quizzes", body),
   avtotest: (lang: string) => call<Avtotest>("GET", `/avtotest?lang=${encodeURIComponent(lang)}`),
-  premium: () => call<PremiumState & { plans: Plan[] }>("GET", "/premium"),
+  premium: () => call<PremiumState & { plans: Plan[]; week?: WeekPlan | null }>("GET", "/premium"),
   profile: () => call<Profile>("GET", "/profile"),
   leaderboard: () => call<{ week_start: string; rows: LeaderRow[] }>("GET", "/leaderboard"),
   decks: () => call<{ decks: { quiz_id: string; title: string; total: number; last_activity: string | null }[] }>("GET", "/flashcards"),
@@ -144,6 +164,15 @@ export const api = {
   player: (pos: number, name: string) => call<PlayerCard>("GET", `/game/player/${pos}?name=${encodeURIComponent(name)}`),
   privacy: (hidden: boolean) => call<{ hidden: boolean }>("POST", "/game/privacy", { hidden }),
   wearFrame: (frame: number) => call<{ ok: true; frame: number }>("POST", "/game/frame", { frame }),
+  universities: () => call<{ items: University[] }>("GET", "/game/universities"),
+  setUniversity: (id: number) => call<{ ok: true; university_id: number; next_change_at: string | null }>("POST", "/game/university", { id }),
+  otm: () => call<Otm>("GET", "/game/otm"),
+  otmPage: (id: number) => call<OtmPage>("GET", `/game/otm/${id}`),
+  otmPlayer: (id: number, pos: number, name: string) => call<PlayerCard>("GET", `/game/otm/${id}/player/${pos}?name=${encodeURIComponent(name)}`),
+  daily: () => call<Daily>("GET", "/game/daily"),
+  dailyAnswer: (lang: string, idx: number, choice: number) => call<DailyReveal>("POST", "/game/daily/answer", { lang, idx, choice }),
+  dailyReport: (lang: string, idx: number) => call<{ ok: true }>("POST", "/game/daily/report", { lang, idx }),
+  remind: (off: boolean) => call<{ remind_off: boolean }>("POST", "/game/remind", { off }),
   avtotestExam: (lang: string) => call<{ quiz_id: string }>("POST", "/avtotest/exam", { lang }),
 };
 

@@ -4,7 +4,7 @@ import { t, money, shortDate } from "../i18n";
 import { go } from "../router";
 import { BOT_USERNAME, openTelegram } from "../tg";
 import { Icon, Spinner } from "../ui";
-import { BadgeGrid, GameAvatar, GiftSheet, PlayerSheet, PrivacyRow, Shop, useGame } from "../game";
+import { BadgeGrid, BallMeter, GameAvatar, GiftSheet, PlayerSheet, PrivacyRow, RemindRow, Shop, useGame } from "../game";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 
@@ -107,6 +107,9 @@ export default function Profile({ me }: { me: Me }) {
             <span className="num">{t("gXpOf", { a: g.into, b: g.need })}</span>
             <span>{t("gToNext", { n: Math.max(0, g.need - g.into) })}</span>
           </div>
+          {g.phase2 && g.ball_cap != null && (
+            <button className="p2-lvl-ball" onClick={() => go({ name: "otm" })}><BallMeter today={g.ball_today || 0} cap={g.ball_cap} /></button>
+          )}
           <span className="note">{t("gStarsNote")}</span>
           {!g.gift.claimed_today && (
             <button className="btn btn-primary press" onClick={() => setGiftOpen(true)}>🎁 {t("gGiftOpen")}</button>
@@ -183,6 +186,7 @@ export default function Profile({ me }: { me: Me }) {
         </section>
       )}
       {g && <PrivacyRow g={g} />}
+      {g?.phase2 && <RemindRow g={g} />}
       {card && <PlayerSheet pos={card.pos} name={card.name} onClose={() => setCard(null)} onStale={loadBoard} />}
 
       {p && (

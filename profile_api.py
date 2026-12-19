@@ -146,7 +146,8 @@ def build_router(current_user: Callable) -> APIRouter:
     @router.get("/premium")
     async def premium(user: Dict = Depends(current_user)):
         row = await _account(user["id"])
-        return {"plans": plans(), **_premium(row)}
+        import game, game_api
+        return {"plans": plans(), **_premium(row), "week": game.WEEK_PLAN if game_api.phase2() else None}
 
     @router.get("/profile")
     async def profile(user: Dict = Depends(current_user)):

@@ -1,0 +1,228 @@
+"""🏛 Gamification phase 2: the OTM rating, "Kunlik 10" and the ball hooks (game2_api, game_api)."""
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import game
+import game2_api
+import game_api
+import library_api as lib
+
+UNIS = [{"id": 1, "name": "O'zbekiston Milliy universiteti", "short": "O'zMU", "region": "Toshkent sh.", "kind": "Davlat"},
+        {"id": 2, "name": "Toshkent davlat texnika universiteti", "short": "TDTU", "region": "Toshkent sh.", "kind": "Davlat"}]
+BOARD = [{"rank": 1, "university_id": 2, "name": "TDTU full", "short": "TDTU", "region": "Toshkent sh.", "kind": "Davlat",
+          "score": 900, "members": 12},
+         {"rank": 2, "university_id": 1, "name": "O'zMU full", "short": "O'zMU", "region": "Toshkent sh.", "kind": "Davlat",
+          "score": 400, "members": 7}]
+SET = [{"quiz_id": "q1", "q_idx": 3, "title": "Bio", "question": "Hujayraning energiya stansiyasi?",
+        "options": ["Ribosoma", "Mitoxondriya", "Yadro"], "answer": 1, "explanation": "ATF"}] * 10
+STUDENTS = [{"rank": 1, "first_name": "Dilnoza", "ball": 250, "is_me": False, "user_id": 777, "xp": 600, "frame": 5, "hidden": False},
+            {"rank": 2, "first_name": "Jasur", "ball": 90, "is_me": False, "user_id": 888, "xp": 0, "frame": 0, "hidden": True},
+            {"rank": 9, "first_name": "Aziza", "ball": 10, "is_me": True, "user_id": 42, "xp": 50, "frame": 3, "hidden": False}]
+
+
+class FakeQuery:
+    """Enough of the supabase query builder: every call chains, execute() returns rows."""
+    def __init__(self, data, log, table):
+        self.data, self.log, self.table = data, log, table
+
+    def __getattr__(self, name):
+        def call(*a, **k):
+            self.log.append((self.table, name, a, k))
+            return self
+        return call
+
+    def execute(self):
+        return SimpleNamespace(data=self.data.get(self.table, []))
+
+
+@pytest.fixture
+def client(monkeypatch):
+    calls, log, tables = [], [], {"daily_answers_simplequiz": [], "daily_reports_simplequiz": []}
+
+    async def rpc(name, params):
+        calls.append((name, params))
+        if name == "otm_week_board":
+            return BOARD
+        if name == "game_set_university":
+            return {"ok": params["p_university_id"] == 1, "reason": "too_soon", "university_id": 1}
+        if name == "otm_students":
+            return STUDENTS
+        if name == "daily_build":
+            return SET if params["p_lang"] == "uz" else []
+        if name == "game_daily_answer":
+            return {"ok": True, "correct": params["p_choice"] == 1, "answer": 1, "counted": True,
+                    "ball_added": 10, "answered": 1, "right": 1, "total": 10, "explanation": "ATF"}
+        if name == "game_set_remind":
+            return params["p_off"]
+        return None
+
+    async def profile_row(uid):
+        return {"university_id": 2, "university_set_at": "2026-12-01T00:00:00Z", "xp": 600, "frame": 5, "badges": 1}
+
+    async def unis():
+        return UNIS
+
+    async def run(fn):
+        return fn()
+    monkeypatch.setattr(game_api, "_rpc", rpc)
+    monkeypatch.setattr(game_api, "_profile_row", profile_row)
+    monkeypatch.setattr(game2_api, "universities", unis)
+    monkeypatch.setattr(lib, "_run", run)
+    monkeypatch.setattr(lib, "_sb", lambda: SimpleNamespace(table=lambda t: FakeQuery(tables, log, t)))
+    monkeypatch.setattr(game_api, "phase2", lambda: True)
+    game2_api._board["at"] = 0.0
+    app = FastAPI()
+    app.include_router(game2_api.build_router(lambda: {"id": 42}))
+    c = TestClient(app)
+    c.calls, c.log, c.tables = calls, log, tables
+    return c
+
+
+def test_off_without_the_switch(client, monkeypatch):
+    monkeypatch.setattr(game_api, "phase2", lambda: False)
+    for path in ("/api/game/otm", "/api/game/daily", "/api/game/universities"):
+        assert client.get(path).status_code == 404
+    assert client.calls == []
+
+
+def test_phase2_needs_the_game_switch(monkeypatch):
+    monkeypatch.setenv("GAME_PHASE2", "1")
+    monkeypatch.delenv("GAME_ENABLED", raising=False)
+    assert game_api.phase2() is False
+    monkeypatch.setenv("GAME_ENABLED", "1")
+    assert game_api.phase2() is True
+
+
+def test_otm_board_and_mine(client):
+    r = client.get("/api/game/otm").json()
+    assert [b["short"] for b in r["board"]] == ["TDTU", "O'zMU"] and r["board"][0]["score"] == 900
+    assert r["mine"]["id"] == 2 and r["mine"]["rank"] == 1 and r["mine"]["name"] == UNIS[1]["name"]
+    assert r["ball_cap"] == 300
+
+
+def test_otm_board_is_cached(client):
+    client.get("/api/game/otm"); client.get("/api/game/otm")
+    assert sum(1 for n, _ in client.calls if n == "otm_week_board") == 1
+
+
+def test_set_university(client):
+    assert client.post("/api/game/university", json={"id": 1}).json()["ok"] is True
+    assert client.post("/api/game/university", json={"id": 2}).status_code == 409    # once in 30 days
+    assert client.post("/api/game/university", json={"id": 0}).status_code == 422
+
+
+def test_otm_page_first_names_only(client):
+    r = client.get("/api/game/otm/2").json()
+    assert r["short"] == "TDTU" and r["rank"] == 1
+    s = r["students"]
+    assert [x["first_name"] for x in s] == ["Dilnoza", "Jasur", "Aziza"]
+    assert all("user_id" not in x and "xp" not in x for x in s)
+    assert s[0]["level"] == 5 and s[1]["can_open"] is False and s[2]["is_me"]
+    assert client.get("/api/game/otm/99").status_code == 404
+
+
+def test_otm_player_card(client, monkeypatch):
+    async def active(uid, today):
+        return []
+    monkeypatch.setattr(game_api.prof, "_activity_days", active)
+    assert client.get("/api/game/otm/2/player/0", params={"name": "Dilnoza"}).json()["correct"] == 250
+    assert client.get("/api/game/otm/2/player/1", params={"name": "Jasur"}).status_code == 403
+    assert client.get("/api/game/otm/2/player/0", params={"name": "Jasur"}).status_code == 409
+
+
+def test_daily_hides_answers(client, monkeypatch):
+    async def lang(uid):
+        return "ru"
+    monkeypatch.setattr(game2_api, "user_lang", lang)
+    r = client.get("/api/game/daily").json()
+    assert r["lang"] == "uz"                      # no Russian set: falls back to Uzbek
+    assert len(r["questions"]) == 10
+    assert all(set(q) == {"idx", "question", "options"} for q in r["questions"])
+    assert ("game_daily_seen", {"p_user_id": 42}) in client.calls
+
+
+def test_daily_shows_own_past_answers(client):
+    client.tables["daily_answers_simplequiz"] = [{"idx": 0, "choice": 2, "correct": False, "counted": True, "lang": "uz"}]
+    r = client.get("/api/game/daily").json()
+    assert r["answers"]["0"] == {"choice": 2, "correct": False, "counted": True, "answer": 1, "explanation": "ATF"}
+
+
+def test_daily_answer(client):
+    r = client.post("/api/game/daily/answer", json={"lang": "uz", "idx": 0, "choice": 1}).json()
+    assert r["correct"] and r["ball_added"] == 10 and r["explanation"] == "ATF"
+    name, p = client.calls[-1]
+    assert name == "game_daily_answer" and p["p_user_id"] == 42 and p["p_min_gap_ms"] == 1500
+    assert client.post("/api/game/daily/answer", json={"lang": "de", "idx": 0, "choice": 1}).status_code == 400
+    assert client.post("/api/game/daily/answer", json={"lang": "uz", "idx": 0, "choice": 99}).status_code == 422
+
+
+def test_report_needs_an_answer(client):
+    assert client.post("/api/game/daily/report", json={"lang": "uz", "idx": 0}).status_code == 409
+    client.tables["daily_answers_simplequiz"] = [{"idx": 0}]
+    assert client.post("/api/game/daily/report", json={"lang": "uz", "idx": 0}).json() == {"ok": True}
+    assert any(t == "daily_reports_simplequiz" and n == "upsert" for t, n, _, _ in client.log)
+
+
+def test_remind_switch(client):
+    assert client.post("/api/game/remind", json={"off": True}).json() == {"remind_off": True}
+
+
+# ── ball hooks (game_api) ──
+
+@pytest.fixture
+def hooks(monkeypatch):
+    calls = []
+
+    async def rpc(name, params):
+        calls.append((name, params))
+        return {}
+    monkeypatch.setattr(game_api, "_rpc", rpc)
+    monkeypatch.setattr(game_api, "enabled", lambda: True)
+    monkeypatch.setattr(game_api, "phase2", lambda: True)
+    return calls
+
+
+def _in_loop(fn):
+    async def go():
+        fn()
+        while game_api._pending:
+            await asyncio.gather(*list(game_api._pending))
+    asyncio.run(go())
+
+
+def test_avt_ball_uses_premium_cap(hooks, monkeypatch):
+    async def prem(uid):
+        return uid == 2
+    monkeypatch.setattr(game_api, "is_premium", prem)
+    _in_loop(lambda: game_api.answer_later(1, True, "quiz-a"))
+    _in_loop(lambda: game_api.answer_later(2, True, "quiz-b"))
+    _in_loop(lambda: game_api.answer_later(3, False, "quiz-c"))     # wrong: no ball
+    _in_loop(lambda: game_api.answer_later(4, True, None))          # not Avtotest: no ball
+    avt = [p for n, p in hooks if n == "game_avt_ball"]
+    assert avt == [{"p_user_id": 1, "p_quiz_id": "quiz-a", "p_ball": 5, "p_cap": 50},
+                   {"p_user_id": 2, "p_quiz_id": "quiz-b", "p_ball": 5, "p_cap": 100}]
+
+
+def test_exam_and_fix_ball(hooks):
+    _in_loop(lambda: game_api.finish_later(1, 19, 20, exam_passed=True))
+    _in_loop(lambda: game_api.mistake_fixed_later(1))
+    balls = [p for n, p in hooks if n == "game_award_ball"]
+    assert {"p_user_id": 1, "p_ball": 20, "p_kind": "exam", "p_kind_cap": 20} in balls
+    assert {"p_user_id": 1, "p_ball": 5, "p_kind": "fix", "p_kind_cap": 50} in balls
+
+
+def test_no_ball_without_phase2(hooks, monkeypatch):
+    monkeypatch.setattr(game_api, "phase2", lambda: False)
+    _in_loop(lambda: game_api.answer_later(1, True, "quiz-a"))
+    _in_loop(lambda: game_api.finish_later(1, 19, 20, exam_passed=True))
+    _in_loop(lambda: game_api.mistake_fixed_later(1))
+    assert not [n for n, _ in hooks if n in ("game_avt_ball", "game_award_ball")]
+
+
+def test_daily_public_and_caps():
+    assert game.daily_public(SET[:1]) == [{"idx": 0, "question": SET[0]["question"], "options": SET[0]["options"]}]
+    assert game.avt_cap(False) == 50 and game.avt_cap(True) == 100

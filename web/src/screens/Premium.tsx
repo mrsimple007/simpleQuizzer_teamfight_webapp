@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, ApiError, type Plan, type PremiumState } from "../api";
+import { api, ApiError, type Plan, type PremiumState, type WeekPlan } from "../api";
 import { t, money, shortDate, type TKey } from "../i18n";
 import { BOT_USERNAME, haptic, openTelegram } from "../tg";
 import { Spinner } from "../ui";
@@ -11,9 +11,9 @@ const BENEFITS: [string, TKey][] = [
 /** 💎 Plans are shown here; paying happens in the bot (card or Stars), which prices the
  *  plan itself from t.me/<bot>?start=premium_<plan>. */
 export default function Premium() {
-  const [data, setData] = useState<(PremiumState & { plans: Plan[] }) | null>(null);
+  const [data, setData] = useState<(PremiumState & { plans: Plan[]; week?: WeekPlan | null }) | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [pick, setPick] = useState<Plan["key"]>("6_months");
+  const [pick, setPick] = useState<Plan["key"] | WeekPlan["key"]>("6_months");
 
   const load = () => {
     setErr(null);
@@ -79,6 +79,18 @@ export default function Premium() {
                 </span>
               </button>
             ))}
+            {data.week && (
+              <button className="plan plan-week" role="radio" aria-checked={pick === data.week.key} aria-pressed={pick === data.week.key}
+                onClick={() => { haptic.select(); setPick(data.week!.key); }}>
+                <span className="off try">{t("weekTry")}</span>
+                <span className="radio" aria-hidden="true" />
+                <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+                  <span className="name">{t("plan_1_week")}</span>
+                  <span className="per">{t("weekSub", { n: data.week.days })}</span>
+                </span>
+                <span className="price"><b className="num">{money(data.week.price_uzs)} {t("sum")}</b></span>
+              </button>
+            )}
           </div>
         )}
       </section>

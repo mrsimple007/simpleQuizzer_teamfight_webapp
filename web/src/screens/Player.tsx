@@ -150,22 +150,29 @@ export default function Player({ quizId, review = false }: Props) {
 
   const verdict = answered ? sameSet(q.answer, q.correct) : null;
 
+  const okCount = qs.filter((x) => x.answer && sameSet(x.answer, x.correct)).length;
+  const badCount = qs.filter((x) => x.answer && !sameSet(x.answer, x.correct)).length;
+
   return (
-    <div className="screen">
-      <header style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 12px 8px" }}>
-        <button className="icon-btn" aria-label={t("close")} onClick={() => go({ name: "library" }, true)}><Icon name="x" /></button>
-        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}>
-          <span className="label ellipsis" style={{ maxWidth: "100%" }}>{title}</span>
-          <span className="num" style={{ fontSize: 14 }}>{pos + 1} / {qs.length}</span>
+    <div className="screen player">
+      <header className="pl-head">
+        <button className="pl-btn" aria-label={t("close")} onClick={() => go({ name: "library" }, true)}><Icon name="x" /></button>
+        <div className="pl-title">
+          <span className="ellipsis">{title}</span>
+          <span className="pl-count num">{pos + 1}<i>/{qs.length}</i></span>
         </div>
         {!review
-          ? <button className="icon-btn" aria-label={t("shuffle")} onClick={shuffle}><Icon name="shuffle" /></button>
-          : <span style={{ width: 40 }} />}
+          ? <button className="pl-btn" aria-label={t("shuffle")} onClick={shuffle}><Icon name="shuffle" /></button>
+          : <span style={{ width: 44 }} />}
       </header>
 
-      <div className="bar thin" style={{ margin: "0 20px" }}><i style={{ width: (doneCount / qs.length) * 100 + "%" }} /></div>
+      <div className="pl-progress">
+        <div className="bar"><i style={{ width: (doneCount / qs.length) * 100 + "%" }} /></div>
+        <span className="pl-score ok num" aria-label={t("correctV")}>✓ {okCount}</span>
+        <span className="pl-score bad num" aria-label={t("wrongShort")}>✗ {badCount}</span>
+      </div>
 
-      <nav ref={stripRef} aria-label="Savollar" style={{ display: "flex", gap: 6, padding: "16px 20px 4px", overflowX: "auto", scrollbarWidth: "none" }}>
+      <nav ref={stripRef} className="pl-strip" aria-label="Savollar">
         {qs.map((x, i) => {
           const cls = i === pos ? "cur" : !x.answer ? "" : sameSet(x.answer, x.correct) ? "ok" : "bad";
           return (
@@ -176,19 +183,19 @@ export default function Player({ quizId, review = false }: Props) {
         })}
       </nav>
 
-      <main className="screen-body" style={{ paddingTop: 16 }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <span className="label">
+      <main className="screen-body" style={{ paddingTop: 12 }}>
+        <section className="pl-card" key={pos}>
+          <span className="pl-badge">
             {review && q.quiz_title && !quizId ? q.quiz_title : t("question", { n: pos + 1 })}
           </span>
           <h2 className="q-text">{q.question}</h2>
           {q.has_image && <QImage path={review && q.quiz_id && q.q_key
             ? `/mistake-image/${encodeURIComponent(q.quiz_id)}/${encodeURIComponent(q.q_key)}`
             : `/image/${encodeURIComponent(quizId || "")}/${q.idx}`} />}
-          {q.multiple && !answered && <p className="label">{t("pickSeveral")}</p>}
-        </div>
+          {q.multiple && !answered && <p className="pl-hint">☑️ {t("pickSeveral")}</p>}
+        </section>
 
-        <div role={q.multiple ? "group" : "radiogroup"} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div role={q.multiple ? "group" : "radiogroup"} className="pl-opts">
           {q.options.map((opt, i) => {
             let cls = "";
             if (answered) {
@@ -202,22 +209,25 @@ export default function Player({ quizId, review = false }: Props) {
                 onClick={() => tapOption(i)}>
                 <span className="key">{LETTERS[i]}</span>
                 <span className="txt">{opt}</span>
+                {cls === "ok" && <span className="mark" aria-hidden="true">✓</span>}
+                {cls === "bad" && <span className="mark" aria-hidden="true">✗</span>}
               </button>
             );
           })}
         </div>
 
         {answered && (
-          <div className={`card explain ${verdict ? "" : "bad"}`}>
-            <span style={{ fontSize: 15, fontWeight: 600, color: verdict ? "var(--ok)" : "var(--bad)" }}>
-              {verdict ? t("correctV") : t("wrongV", { x: (q.correct || []).map((i) => LETTERS[i]).join(", ") })}
-            </span>
-            {q.explanation && <p className="dim" style={{ fontSize: 14, lineHeight: 1.55 }}>{q.explanation}</p>}
+          <div className={`explain ${verdict ? "" : "bad"}`}>
+            <div className="ex-head">
+              <span className="ex-emoji" aria-hidden="true">{verdict ? "🎉" : "💡"}</span>
+              <span>{verdict ? t("correctV") : t("wrongV", { x: (q.correct || []).map((i) => LETTERS[i]).join(", ") })}</span>
+            </div>
+            {q.explanation && <p className="ex-body">{q.explanation}</p>}
           </div>
         )}
       </main>
 
-      <footer className="screen-foot">
+      <footer className="screen-foot pl-foot">
         {q.multiple && !answered ? (
           <button className="btn btn-primary btn-lg" style={{ flex: 1 }} disabled={!picked.length || busy} onClick={() => submit(picked)}>{t("check")}</button>
         ) : (
@@ -225,7 +235,7 @@ export default function Player({ quizId, review = false }: Props) {
             {!isLast && <button className="btn btn-secondary btn-lg" onClick={finish} disabled={busy}>{t("finish")}</button>}
             <button className="btn btn-primary btn-lg" style={{ flex: 1 }} disabled={busy}
               onClick={() => (isLast ? finish() : setPos(pos + 1))}>
-              {isLast ? t("finish") : t("nextQuestion")}
+              {isLast ? <>🏁 {t("finish")}</> : <>{t("nextQuestion")}<Icon name="chevron" size={18} /></>}
             </button>
           </>
         )}
@@ -252,6 +262,6 @@ function QImage({ path }: { path: string }) {
     return <p className="label" style={{ display: "flex", gap: 6, alignItems: "center" }}><Icon name="image" size={16} />{t("imageNote")}</p>;
   }
   if (!src) return <div className="card" aria-busy="true" style={{ height: 180, display: "flex", alignItems: "center", justifyContent: "center" }}><Spinner /></div>;
-  return <img src={src} alt="" style={{ width: "100%", maxHeight: 360, objectFit: "contain", borderRadius: 16, background: "var(--surf2)", border: "1px solid var(--line)" }}
+  return <img className="pl-img" src={src} alt=""
     onContextMenu={(e) => e.preventDefault()} draggable={false} />;
 }

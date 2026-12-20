@@ -6,9 +6,9 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { api, ApiError, type Otm as Data, type OtmPage, type OtmRow, type OtmStudent, type University } from "../api";
 import { t, shortDate, money, type TKey } from "../i18n";
 import { go } from "../router";
-import { confirmDialog, haptic } from "../tg";
+import { BOT_USERNAME, confirmDialog, haptic, openTelegram } from "../tg";
 import { Icon, Spinner, toast } from "../ui";
-import { BallMeter, GameAvatar, PlayerSheet, initial, patchGame, reloadGame, shownName } from "../game";
+import { BallMeter, CountUp, GameAvatar, MoveChip, PlayerSheet, initial, patchGame, reloadGame, shownName } from "../game";
 
 const KINDS = ["Davlat", "Xususiy", "Filial", "Boshqa"] as const;
 const CHANGE_DAYS = 30;
@@ -44,15 +44,39 @@ export function weekRange(start: string): string {
 
 /** 🏛 The university board inside the Reyting tab: my university, today's ball, Kunlik 10,
  *  how to earn ball, the podium and the list. `data` comes from the tab (one request). */
-export function OtmPanel({ data, onChanged }: { data: Data; onChanged: () => void }) {
-  const [picking, setPicking] = useState(false);
+export function OtmPanel({ data, onChanged, join }: { data: Data; onChanged: () => void; join?: number }) {
+  // a friend's invite (otmjoin_<id>): open the picker on that university, unless it's already mine
+  const [picking, setPicking] = useState(() => !!join && join !== data.mine?.id);
   const lock = nextChange(data.mine?.set_at ?? null);
   const top = data.board.slice(0, 3);
   const rest = data.board.slice(3);
+  const max = Math.max(1, ...data.board.map((b) => b.score));
   const mineOnBoard = !!data.mine && data.board.some((b) => b.id === data.mine!.id);
 
   return (
     <>
+      {/* 🏆 the rating first: it's what the tab is about */}
+      {data.board.length === 0 ? (
+        <div className="rt-empty"><span aria-hidden="true">🏛</span><p>{t("gOtmEmpty")}</p></div>
+      ) : (
+        <>
+          <section className="otm-podium uni-podium" aria-label={t("gOtmTop3")}>
+            {[top[1], top[0], top[2]].map((u, i) => u && <Step key={u.id} u={u} place={[2, 1, 3][i]} mine={u.id === data.mine?.id} />)}
+          </section>
+          {rest.length > 0 && (
+            <div className="lb uni-lb">
+              {rest.map((u, i) => <UniRow key={u.id} u={u} i={i} max={max} mine={u.id === data.mine?.id} />)}
+            </div>
+          )}
+          {data.mine && !mineOnBoard && <p className="label" style={{ textAlign: "center" }}>{t("gOtmNotYet")}</p>}
+          {data.total > data.board.length && (
+            <p className="label" style={{ textAlign: "center" }}>{t("gOtmMore", { n: data.total - data.board.length })}</p>
+          )}
+        </>
+      )}
+
+      <OtmInvite data={data} />
+
       {data.mine ? (
         <section className="otm-mine">
           <button className="otm-mine-main" onClick={() => go({ name: "otmUni", id: data.mine!.id })}>
@@ -88,37 +112,68 @@ export function OtmPanel({ data, onChanged }: { data: Data; onChanged: () => voi
       </button>
 
       <div className="otm-ways" aria-label={t("gOtmWays")}>
-        {([["🗓️", "gWayDaily"], ["🚗", "gWayAvt"], ["📝", "gWayExam"], ["🩹", "gWayFix"]] as [string, TKey][]).map(([e, k]) => (
+        {([["🗓️", "gWayDaily"], ["🚗", "gWayAvt"], ["📝", "gWayExam"], ["🩹", "gWayFix"], ["📣", "gWayInvite"]] as [string, TKey][]).map(([e, k]) => (
           <span key={k}><i aria-hidden="true">{e}</i>{t(k)}</span>
         ))}
       </div>
-
-      {data.board.length === 0 ? (
-        <div className="rt-empty"><span aria-hidden="true">🏛</span><p>{t("gOtmEmpty")}</p></div>
-      ) : (
-        <>
-          <section className="otm-podium" aria-label={t("gOtmTop3")}>
-            {[top[1], top[0], top[2]].map((u, i) => u && <Step key={u.id} u={u} place={[2, 1, 3][i]} mine={u.id === data.mine?.id} />)}
-          </section>
-          {rest.length > 0 && (
-            <div className="lb">
-              {rest.map((u) => <UniRow key={u.id} u={u} mine={u.id === data.mine?.id} />)}
-            </div>
-          )}
-          {data.mine && !mineOnBoard && <p className="label" style={{ textAlign: "center" }}>{t("gOtmNotYet")}</p>}
-          {data.total > data.board.length && (
-            <p className="label" style={{ textAlign: "center" }}>{t("gOtmMore", { n: data.total - data.board.length })}</p>
-          )}
-        </>
-      )}
       <p className="note">{t("gOtmRules")}</p>
 
       {picking && (
-        <UniPicker current={data.mine?.id ?? null}
-          onClose={() => setPicking(false)}
-          onSaved={(id) => { setPicking(false); patchGame({ university_id: id }); onChanged(); reloadGame(); }} />
+        <UniPicker current={data.mine?.id ?? null} suggest={join}
+          onClose={() => { setPicking(false); dropJoin(); }}
+          onSaved={(id) => { setPicking(false); dropJoin(); patchGame({ university_id: id }); onChanged(); reloadGame(); }} />
       )}
     </>
+  );
+}
+
+/** The invite link is one-shot: once the picker closes, a back or reload must not reopen it. */
+function dropJoin() {
+  if (/^#\/rating\/otm\/\d+/.test(location.hash)) history.replaceState(null, "", "#/rating/otm");
+}
+
+// ── 📣 invite friends for my university (owner's rule: ball only when a friend joins) ──
+
+/** Opens Telegram's share sheet with my "join my university" link and an informative text. */
+export async function shareUni(mine: NonNullable<Data["mine"]>): Promise<void> {
+  haptic.select();
+  try {
+    const { start } = await api.otmInvite();
+    const link = `https://t.me/${BOT_USERNAME}?start=${start}`;
+    const uni = mine.short || mine.name;
+    const text = mine.rank
+      ? t("inviteShareRank", { uni, rank: mine.rank, score: money(mine.score), n: mine.members })
+      : t("inviteShareNew", { uni });
+    openTelegram(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`);
+  } catch (e) {
+    toast((e as ApiError).status === 0 ? t("offline") : t("loadError"), "bad");
+  }
+}
+
+/** The card: where my university stands, what one more friend is worth, and the share button.
+ *  Without `data` it loads the OTM board itself (Kunlik 10 result). Nothing if no university. */
+export function OtmInvite({ data }: { data?: Data }) {
+  const [own, setOwn] = useState<Data | null>(null);
+  useEffect(() => { if (!data) api.otm().then(setOwn).catch(() => {}); }, [data]);
+  const d = data || own;
+  const mine = d?.mine;
+  if (!d || !mine) return null;
+  const uni = mine.short || mine.name;
+  const above = mine.rank && mine.rank > 1 ? d.board.find((b) => b.rank === mine.rank! - 1) : undefined;
+  const line = !mine.rank ? t("inviteLineNew")
+    : mine.rank === 1 ? t("inviteLineTop")
+    : above ? t("inviteLineGap", { gap: money(Math.max(1, above.score - mine.score + 1)), rank: mine.rank - 1 })
+    : t("inviteLineNew");
+  return (
+    <section className="otm-invite">
+      <span className="mega" aria-hidden="true">📣</span>
+      <div className="txt">
+        <b>{t("inviteTitle", { uni })}</b>
+        <span>{line}</span>
+        <span className="gain"><i>+50</i> {t("inviteYou")} · <i>+20</i> {t("inviteFriend")}</span>
+      </div>
+      <button className="btn btn-primary" onClick={() => shareUni(mine)}>{t("inviteBtn")}</button>
+    </section>
   );
 }
 
@@ -135,38 +190,55 @@ export function PickCta({ onClick }: { onClick: () => void }) {
   );
 }
 
+// The steps come up 3 → 2 → 1, then the logos land and the scores count (ms), as on the players board.
+const STEP_AT: Record<number, number> = { 3: 0, 2: 140, 1: 280 };
+
 function Step({ u, place, mine }: { u: OtmRow; place: number; mine: boolean }) {
+  const at = STEP_AT[place] ?? 0;
   return (
-    <button className={`otm-step p${place} ${mine ? "me" : ""}`} onClick={() => go({ name: "otmUni", id: u.id })}>
-      <span className="medal" aria-hidden="true">{["🥇", "🥈", "🥉"][place - 1]}</span>
-      <UniMark u={u} size={place === 1 ? 58 : 48} />
+    <button className={`otm-step p${place} pl ${mine ? "me" : ""}`} onClick={() => go({ name: "otmUni", id: u.id })}>
+      <span className="who-top" style={{ animationDelay: `${at + 320}ms` }}>
+        {place === 1 && <span className="rays" aria-hidden="true" />}
+        {place === 1 && <span className="sparks" aria-hidden="true"><i /><i /><i /><i /><i /></span>}
+        {place === 1
+          ? <span className="medal crown" aria-hidden="true">👑</span>
+          : <span className="medal" aria-hidden="true">{["🥇", "🥈", "🥉"][place - 1]}</span>}
+        <span className="uni-lift"><UniMark u={u} size={place === 1 ? 62 : 50} /></span>
+      </span>
       <span className="nm ellipsis">{u.short || u.name}</span>
-      <span className="block">
-        <b className="num">{money(u.score)}</b>
-        <span>{t("gBall")}</span>
+      <MoveChip move={u.move} isNew={u.new} delay={at + 700} />
+      <span className="block" style={{ animationDelay: `${at}ms` }}>
+        <b className="num"><CountUp value={u.score} delay={at + 260} /></b>
+        <span>{t("gBall")} · {t("gOtmStudentsN", { n: u.members })}</span>
       </span>
     </button>
   );
 }
 
-function UniRow({ u, mine }: { u: OtmRow; mine: boolean }) {
+function UniRow({ u, i, max, mine }: { u: OtmRow; i: number; max: number; mine: boolean }) {
+  const delay = 620 + Math.min(i, 12) * 45;
   return (
-    <button className={`lb-row tap ${mine ? "me" : ""}`} onClick={() => go({ name: "otmUni", id: u.id })}>
-      <span className="r num">{u.rank}</span>
+    <button className={`lb-row tap in uni-row ${mine ? "me" : ""}`} style={{ "--i": Math.min(i, 12) } as CSSProperties}
+      onClick={() => go({ name: "otmUni", id: u.id })}>
+      <span className="r num">{u.rank}<MoveChip move={u.move} isNew={u.new} delay={delay + 380} /></span>
       <UniMark u={u} size={36} />
-      <span className="who" style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+      <span className="who" style={{ display: "flex", flexDirection: "column", minWidth: 0, gap: 3 }}>
         <span className="ellipsis">{u.short || u.name}</span>
+        <span className="uni-bar" aria-hidden="true">
+          <i style={{ transform: `scaleX(${Math.max(0.04, u.score / max)})`, animationDelay: `${delay + 120}ms` }} />
+        </span>
         <span className="label ellipsis" style={{ fontWeight: 700 }}>{u.region} · {t("gOtmStudentsN", { n: u.members })}</span>
       </span>
-      <span className="sc num" style={{ color: "var(--accent)" }}>{money(u.score)}</span>
+      <span className="sc num" style={{ color: "var(--accent)" }}><CountUp value={u.score} delay={delay} ms={700} /></span>
     </button>
   );
 }
 
 // ── picker: search, grouped by kind ──
 
-export function UniPicker({ current, onClose, onSaved }: {
+export function UniPicker({ current, onClose, onSaved, suggest }: {
   current: number | null; onClose: () => void; onSaved: (id: number) => void;
+  suggest?: number;                     // a friend's university (their invite): shown first
 }) {
   const [items, setItems] = useState<University[] | null>(null);
   const [q, setQ] = useState("");
@@ -183,7 +255,8 @@ export function UniPicker({ current, onClose, onSaved }: {
   const groups = useMemo(() => {
     const hit = (items || []).filter((u) => !needle ||
       `${u.name} ${u.short} ${u.region}`.toLocaleLowerCase().includes(needle));
-    return KINDS.map((k) => [k, hit.filter((u) => (KINDS as readonly string[]).includes(u.kind) ? u.kind === k : k === "Boshqa")] as const)
+    const friend = !needle && suggest ? hit.filter((u) => u.id === suggest) : [];
+    return [["friend", friend] as const, ...KINDS.map((k) => [k, hit.filter((u) => (KINDS as readonly string[]).includes(u.kind) ? u.kind === k : k === "Boshqa")] as const)]
       .filter(([, list]) => list.length);
   }, [items, needle]);
 
@@ -192,9 +265,10 @@ export function UniPicker({ current, onClose, onSaved }: {
     if (!(await confirmDialog(t("gOtmConfirm", { name: u.short || u.name, n: CHANGE_DAYS })))) return;
     setBusy(true);
     try {
-      await api.setUniversity(u.id);
+      const r = await api.setUniversity(u.id);
       haptic.ok();
-      toast(t("gOtmSaved", { name: u.short || u.name }), "ok");
+      toast(r.invite_bonus ? t("inviteBonus", { name: u.short || u.name, n: r.invite_bonus })
+        : t("gOtmSaved", { name: u.short || u.name }), "ok");
       onSaved(u.id);
     } catch (e) {
       const s = (e as ApiError).status;
@@ -219,7 +293,7 @@ export function UniPicker({ current, onClose, onSaved }: {
           {items && groups.length === 0 && <p className="empty">{t("emptySearch")}</p>}
           {groups.map(([kind, list]) => (
             <section key={kind}>
-              <h3 className="label">{t(("uniKind_" + kind) as TKey)} · {list.length}</h3>
+              <h3 className="label">{kind === "friend" ? t("gOtmFriendUni") : `${t(("uniKind_" + kind) as TKey)} · ${list.length}`}</h3>
               {list.map((u) => (
                 <button key={u.id} className={`otm-opt ${u.id === current ? "on" : ""}`} disabled={busy} onClick={() => choose(u)}>
                   <UniMark u={u} size={38} />

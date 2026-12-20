@@ -36,6 +36,7 @@ function routeFromStartParam(): Route | null {
   if (p === "cards") return { name: "cards" };
   if (p === "daily") return { name: "daily" };
   if (p === "otm") return { name: "rating", tab: "otm" };
+  if (/^otmjoin_\d{1,5}$/.test(p)) return { name: "rating", tab: "otm", join: Number(p.slice(8)) };
   if (p === "rating") return { name: "rating" };
   if (p === "duel") return { name: "battle", duel: true };
   if (p === "avt_uz" || p === "avt_ru") return { name: "avtotest", lang: p === "avt_ru" ? "ru" : "uz" };
@@ -125,7 +126,7 @@ export default function App() {
       </aside>
       <div className="main">
         {tab === "library" ? <Library me={me} />
-          : tab === "rating" ? <Rating key={route.tab || ""} me={me} tab={route.tab} />
+          : tab === "rating" ? <Rating key={route.tab || ""} me={me} tab={route.tab} join={route.join} />
           : tab === "premium" ? <Premium />
           : tab === "profile" ? <Profile me={me} />
           : <Create />}

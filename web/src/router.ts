@@ -18,7 +18,7 @@ export type Route =
   | { name: "premium" }
   | { name: "profile" }
   | { name: "cards"; quizId?: string }
-  | { name: "rating"; tab?: RatingTab }
+  | { name: "rating"; tab?: RatingTab; join?: number }      // join: a friend's university, from their invite
   | { name: "otmUni"; id: number }
   | { name: "daily" };
 
@@ -37,7 +37,11 @@ export function parse(hash: string): Route {
     case "premium": return { name: "premium" };
     case "profile": return { name: "profile" };
     case "cards": return { name: "cards", quizId: parts[1] };
-    case "rating": return { name: "rating", tab: RATING_TABS.find((x) => x === parts[1]) };
+    case "rating": {
+      const tab = RATING_TABS.find((x) => x === parts[1]);
+      const join = tab === "otm" && /^\d{1,5}$/.test(parts[2] ?? "") ? Number(parts[2]) : undefined;
+      return join ? { name: "rating", tab, join } : { name: "rating", tab };
+    }
     // old links: #/otm is the Reyting tab's university board, #/otm/<id> one university
     case "otm": return Number(parts[1]) > 0 ? { name: "otmUni", id: Number(parts[1]) } : { name: "rating", tab: "otm" };
     case "daily": return { name: "daily" };
@@ -54,7 +58,7 @@ export function href(r: Route): string {
     case "cards": return r.quizId ? `#/cards/${encodeURIComponent(r.quizId)}` : "#/cards";
     case "otmUni": return `#/otm/${r.id}`;
     case "battle": return r.duel ? "#/duel" : "#/battle";
-    case "rating": return r.tab ? `#/rating/${r.tab}` : "#/rating";
+    case "rating": return r.tab ? `#/rating/${r.tab}${r.tab === "otm" && r.join ? `/${r.join}` : ""}` : "#/rating";
     default: return `#/${r.name}`;
   }
 }

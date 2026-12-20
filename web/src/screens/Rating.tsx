@@ -13,7 +13,7 @@ import { go, href, type RatingTab } from "../router";
 import { Icon, Spinner } from "../ui";
 import { CountUp, GameAvatar, MoveChip, PlayerSheet, initial, reloadGame, patchGame, shownName, useGame } from "../game";
 import { DuelCard } from "../DuelCard";
-import { OtmPanel, PickCta, StudentList, UniMark, UniPicker, weekRange } from "./Otm";
+import { OtmInvite, OtmPanel, PickCta, StudentList, UniMark, UniPicker, weekRange } from "./Otm";
 
 const MEDALS = ["🥇", "🥈", "🥉"];
 const TASHKENT = "+05:00";
@@ -39,7 +39,7 @@ function thisMonday(): string {
   return now.toISOString().slice(0, 10);
 }
 
-export default function Rating({ me, tab }: { me: Me; tab?: RatingTab }) {
+export default function Rating({ me, tab, join }: { me: Me; tab?: RatingTab; join?: number }) {
   const g = useGame();
   const p2 = g?.phase2 === true;
   const [seg, setSeg] = useState<RatingTab | undefined>(tab);
@@ -109,7 +109,7 @@ export default function Rating({ me, tab }: { me: Me; tab?: RatingTab }) {
             </div>
           )}
           {!otm && !otmErr && <div className="empty"><Spinner /></div>}
-          {otm && active === "otm" && <div className="rt-panel" key="otm"><OtmPanel data={otm} onChanged={loadOtm} /></div>}
+          {otm && active === "otm" && <div className="rt-panel" key="otm"><OtmPanel data={otm} onChanged={loadOtm} join={join} /></div>}
           {otm && active === "uni" && <div className="rt-panel" key="uni"><MyUni data={otm} onChanged={loadOtm} /></div>}
         </>
       )}
@@ -304,6 +304,7 @@ function MyUni({ data, onChanged }: { data: OtmData; onChanged: () => void }) {
         <span><b className="num">{money(mine.score)}</b>{t("gBall")}</span>
         <span><b className="num">{meRow ? `#${meRow.rank}` : "—"}</b>{t("rtMeInUni")}</span>
       </div>
+      <OtmInvite data={data} />
       <div className="section-title"><h2>🎓 {t("gOtmTopStudents")}</h2><span className="label">{t("gOtmStudentsN", { n: mine.members })}</span></div>
       {err && (
         <div className="card pad" style={{ display: "flex", alignItems: "center", gap: 12 }}>

@@ -43,6 +43,59 @@ async def universities() -> List[Dict]:
     return list(_unis["rows"])
 
 
+# ▲▼ for universities: yesterday's ranks from otm_rank_days_simplequiz (otm_snapshot stores
+# them at 20:00 with the reminders). Read once a day; none on Monday (a new week).
+_moves: Dict[str, object] = {"day": None, "prev": {}}
+
+
+async def otm_prev_ranks() -> Optional[Dict[int, int]]:
+    today = prof.today_tashkent()
+    if today.weekday() == 0:
+        return None
+    if _moves["day"] != today:
+        try:
+            y = (today - timedelta(days=1)).isoformat()
+            r = await lib._run(lambda: lib._sb().table("otm_rank_days_simplequiz")
+                               .select("university_id,rank").eq("day", y).execute())
+            _moves.update(day=today, prev={int(x["university_id"]): int(x["rank"]) for x in r.data or []})
+        except Exception as e:
+            logger.warning(f"[GAME2] otm ranks of yesterday unavailable: {type(e).__name__}")
+            return None
+    return dict(_moves["prev"])        # empty: no snapshot yet (no arrows at all)
+
+
+def with_move(row: Dict, prev: Optional[Dict[int, int]]) -> Dict:
+    if not prev:
+        return row
+    before = prev.get(int(row["id"]))
+    return {**row, **({"move": before - int(row["rank"])} if before else {"new": True})}
+
+
+# ── 📣 "invite friends for your university" ──
+INVITE_DONE = {
+    "uz": "🎉 Do'stingiz {name} <b>{uni}</b> jamoasiga qo'shildi! Sizga <b>+{ball}</b> ball. Universitetingizni birinchi o'ringa olib chiqing!",
+    "ru": "🎉 Ваш друг {name} присоединился к команде <b>{uni}</b>! Вам <b>+{ball}</b> баллов. Выведите свой вуз на первое место!",
+    "en": "🎉 Your friend {name} joined team <b>{uni}</b>! You get <b>+{ball}</b> points. Take your university to the top!",
+}
+
+
+async def notify_inviter(token: Optional[str], inviter: int, friend: str, uni: str, ball: int) -> None:
+    """Tell the inviter (their language, the friend's first name only). Never raises; logs the type only."""
+    if not token:
+        return
+    import html as _html
+    import httpx
+    try:
+        lang = await user_lang(inviter)
+        text = INVITE_DONE.get(lang, INVITE_DONE["uz"]).format(
+            name=_html.escape(friend.split(" ")[0][:32] or "🙂"), uni=_html.escape(uni), ball=int(ball))
+        async with httpx.AsyncClient(timeout=8) as c:
+            await c.post(f"https://api.telegram.org/bot{token}/sendMessage",
+                         json={"chat_id": inviter, "text": text, "parse_mode": "HTML"})
+    except Exception as e:
+        logger.warning(f"[GAME2] invite notice failed: {type(e).__name__}")
+
+
 def uni_view(u: Dict) -> Dict:
     return {"id": int(u.get("university_id") or u.get("id")), "name": str(u.get("name") or ""),
             "short": str(u.get("short") or ""), "region": str(u.get("region") or ""),
@@ -123,7 +176,32 @@ def build_router(current_user: Callable) -> APIRouter:
             code = 409 if r.get("reason") == "too_soon" else 400
             raise HTTPException(code, r.get("reason") or "failed")
         _board["at"] = 0.0
-        return {"ok": True, "university_id": r.get("university_id"), "next_change_at": r.get("next_change_at")}
+        out = {"ok": True, "university_id": r.get("university_id"), "next_change_at": r.get("next_change_at")}
+        try:                                  # a friend's "join my university" link: ball for both
+            c = await g._rpc("game_otm_invite_claim", {"p_invitee": user["id"], "p_university_id": body.id}) or {}
+        except Exception as e:
+            logger.warning(f"[GAME2] invite claim failed: {type(e).__name__}")
+            c = {}
+        if c.get("rewarded"):
+            out["invite_bonus"] = int(c.get("invitee_ball") or 0)
+            uni = next((u for u in await universities() if int(u["id"]) == body.id), {})
+            g._later(lambda: notify_inviter(user.get("_bot_token"), int(c["inviter_id"]), str(user.get("first_name") or ""),
+                                            str(uni.get("short") or uni.get("name") or "OTM"), int(c.get("inviter_ball") or 0)),
+                     "invite notice")
+            g.event("otm_invite_joined")
+        return out
+
+    @router.post("/otm/invite")
+    async def otm_invite(user: Dict = Depends(current_user)):
+        """The start argument of the user's "join my university" link (t.me/<bot>?start=…).
+        Counted as a share; ball only when a friend joins (game_otm_invite_claim)."""
+        _guard()
+        row = await g._profile_row(user["id"])
+        uni = row.get("university_id")
+        if not uni:
+            raise HTTPException(409, "Pick a university first")
+        g.event("otm_invite_share")
+        return {"start": f"otm_{int(uni)}_{int(user['id'])}"}
 
     @router.get("/otm")
     async def otm(user: Dict = Depends(current_user)):
@@ -131,6 +209,7 @@ def build_router(current_user: Callable) -> APIRouter:
         _guard()
         uid = user["id"]
         board = await otm_board()
+        prev = await otm_prev_ranks()
         row = await g._profile_row(uid)
         mine_id = row.get("university_id")
         mine = None
@@ -146,7 +225,7 @@ def build_router(current_user: Callable) -> APIRouter:
         counts = (row.get("day_counts") or {}) if str(row.get("cnt_day") or "")[:10] == today.isoformat() else {}
         return {
             "week_start": (today - timedelta(days=today.weekday())).isoformat(),
-            "board": [{**uni_view(b), "rank": int(b["rank"]), "score": int(b["score"]), "members": int(b["members"])}
+            "board": [with_move({**uni_view(b), "rank": int(b["rank"]), "score": int(b["score"]), "members": int(b["members"])}, prev)
                       for b in board[:50]],
             "total": len(board),
             "mine": mine,

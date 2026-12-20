@@ -9,6 +9,7 @@ import { go } from "../router";
 import { confirmDialog, haptic } from "../tg";
 import { Icon, Spinner, toast } from "../ui";
 import { BallMeter, reloadGame, useGame } from "../game";
+import { OtmInvite } from "./Otm";
 
 const LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
@@ -80,6 +81,7 @@ export default function Daily() {
           <p>{t("gDailyTomorrow")}</p>
         </section>
         {g && g.ball_cap != null && <BallMeter today={g.ball_today || 0} cap={g.ball_cap} />}
+        <OtmInvite />
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <button className="btn btn-primary btn-lg btn-block" onClick={() => go({ name: "rating", tab: "otm" }, true)}>🏛 {t("gOtmTitle")}</button>
           <button className="btn btn-secondary btn-lg btn-block" onClick={() => { setDone(false); setPos(0); }}>{t("gDailyReview")}</button>

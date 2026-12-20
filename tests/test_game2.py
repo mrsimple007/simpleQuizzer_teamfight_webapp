@@ -262,3 +262,93 @@ def test_daily_set_uz_failure_still_raises(monkeypatch):
     monkeypatch.setattr(game2_api.g, "_rpc", rpc)
     with pytest.raises(RuntimeError):
         asyncio.run(game2_api.daily_set("uz", "2026-12-20"))
+
+
+# ── 📣 university invites and university ▲▼ ──
+def _spy(monkeypatch, client, claim):
+    """claim: what game_otm_invite_claim returns (or an exception to raise)."""
+    later, events, base = [], [], game_api._rpc
+
+    async def rpc(name, params):
+        if name == "game_otm_invite_claim":
+            client.calls.append((name, params))
+            if isinstance(claim, Exception):
+                raise claim
+            return claim
+        return await base(name, params)
+    monkeypatch.setattr(game_api, "_rpc", rpc)
+    monkeypatch.setattr(game_api, "_later", lambda fn, what: later.append((fn, what)))
+    monkeypatch.setattr(game_api, "event", lambda name, *a, **k: events.append(name))
+    return later, events
+
+
+def test_set_university_rewards_a_friends_invite(client, monkeypatch):
+    later, events = _spy(monkeypatch, client, {"rewarded": True, "inviter_id": 777, "inviter_ball": 50, "invitee_ball": 20})
+    sent = []
+
+    async def notify(token, inviter, friend, uni, ball):
+        sent.append((inviter, friend, uni, ball))
+    monkeypatch.setattr(game2_api, "notify_inviter", notify)
+    r = client.post("/api/game/university", json={"id": 1}).json()
+    assert r["ok"] is True and r["invite_bonus"] == 20
+    assert "777" not in str(r) and "inviter" not in str(r)          # the inviter's id never reaches the app
+    assert ("game_otm_invite_claim", {"p_invitee": 42, "p_university_id": 1}) in client.calls
+    assert events == ["otm_invite_joined"] and len(later) == 1
+    asyncio.run(later[0][0]())
+    assert sent == [(777, "", "O'zMU", 50)]
+
+
+def test_set_university_without_invite_or_failing_claim(client, monkeypatch):
+    for claim in ({"rewarded": False, "reason": "no_invite"}, RuntimeError("db down")):
+        later, events = _spy(monkeypatch, client, claim)
+        r = client.post("/api/game/university", json={"id": 1})
+        assert r.status_code == 200 and "invite_bonus" not in r.json()
+        assert later == [] and events == []
+
+
+def test_otm_invite_link(client, monkeypatch):
+    _, events = _spy(monkeypatch, client, {})
+    assert client.post("/api/game/otm/invite").json() == {"start": "otm_2_42"}
+    assert events == ["otm_invite_share"]
+
+    async def no_uni(uid):
+        return {}
+    monkeypatch.setattr(game_api, "_profile_row", no_uni)
+    assert client.post("/api/game/otm/invite").status_code == 409
+
+
+def test_notify_inviter_escapes_and_never_raises(monkeypatch):
+    import httpx
+    posts = []
+
+    class C:
+        def __init__(self, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, url, json):
+            posts.append(json)
+            raise httpx.ConnectError("boom")
+
+    async def lang(uid):
+        return "en"
+    monkeypatch.setattr(httpx, "AsyncClient", C)
+    monkeypatch.setattr(game2_api, "user_lang", lang)
+    asyncio.run(game2_api.notify_inviter("T", 777, "<b>Ali</b> Valiyev", "TDTU", 50))
+    assert posts[0]["chat_id"] == 777 and "&lt;b&gt;Ali&lt;/b&gt;" in posts[0]["text"] and "Valiyev" not in posts[0]["text"]
+    asyncio.run(game2_api.notify_inviter("", 777, "Ali", "TDTU", 50))     # no token: nothing sent
+    assert len(posts) == 1
+
+
+def test_university_moves(client, monkeypatch):
+    from datetime import date
+    client.tables["otm_rank_days_simplequiz"] = [{"university_id": 1, "rank": 1}]
+    game2_api._moves.update(day=None, prev={})
+    monkeypatch.setattr(game2_api.prof, "today_tashkent", lambda: date(2026, 12, 22))     # a Tuesday
+    b = client.get("/api/game/otm").json()["board"]
+    assert b[0].get("new") is True and b[1]["move"] == -1                # TDTU new on the board, O'zMU 1 → 2
+    client.tables["otm_rank_days_simplequiz"] = []
+    assert client.get("/api/game/otm").json()["board"][1]["move"] == -1   # cached for the day
+    game2_api._moves.update(day=None, prev={})
+    monkeypatch.setattr(game2_api.prof, "today_tashkent", lambda: date(2026, 12, 21))     # Monday: a new week
+    game2_api._board["at"] = 0.0
+    assert all("move" not in x and "new" not in x for x in client.get("/api/game/otm").json()["board"])

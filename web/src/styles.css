@@ -1004,3 +1004,46 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
   .rt-seg button { gap: 4px; font-size: 13px; padding: 0 4px; }
   .rt-seg button:not(.on) i { display: none; }
 }
+
+/* ── 🏛 university board: same entrance as the players podium, plus score bars and sparks ── */
+.uni-podium ~ .uni-lb .lb-row.in { animation-delay: calc(620ms + var(--i, 0) * 45ms); }
+.uni-podium .otm-step.pl .block span { font-size: 11px; }
+.uni-podium .uni-lift { display: inline-flex; border-radius: 18px; }
+.uni-podium .otm-step.pl.p1 .uni-lift { filter: drop-shadow(0 0 14px rgba(255, 190, 70, 0.5)); animation: uni-float 3.2s ease-in-out 1.4s infinite; }
+@keyframes uni-float { 50% { transform: translateY(-3px); } }
+.otm-step.pl .sparks { position: absolute; inset: -6px -18px 0; pointer-events: none; z-index: 1; }
+.otm-step.pl .sparks i { position: absolute; width: 6px; height: 6px; border-radius: 50%; background: #ffe27a; box-shadow: 0 0 8px 2px rgba(255, 210, 90, 0.7);
+  opacity: 0; animation: twinkle 2.6s ease-in-out infinite; }
+.otm-step.pl .sparks i:nth-child(1) { left: 6%;  top: 34%; animation-delay: 1.1s; }
+.otm-step.pl .sparks i:nth-child(2) { right: 4%; top: 22%; animation-delay: 1.6s; }
+.otm-step.pl .sparks i:nth-child(3) { left: 18%; top: 8%;  animation-delay: 2.1s; width: 4px; height: 4px; }
+.otm-step.pl .sparks i:nth-child(4) { right: 16%; top: 62%; animation-delay: 2.5s; width: 4px; height: 4px; }
+.otm-step.pl .sparks i:nth-child(5) { left: 2%;  top: 70%; animation-delay: 3s; }
+.uni-row .uni-bar { display: block; height: 5px; border-radius: 3px; background: var(--deep); overflow: hidden; }
+.uni-row .uni-bar i { display: block; height: 100%; border-radius: 3px; transform-origin: 0 50%;
+  background: linear-gradient(90deg, var(--accent-edge), var(--accent)); animation: bar-grow 800ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.uni-row.me .uni-bar i { background: linear-gradient(90deg, #5ee0a0, #a6ffd2); }
+@keyframes bar-grow { from { transform: scaleX(0); } }
+
+/* ── 📣 invite friends for my university ── */
+.otm-invite { position: relative; overflow: hidden; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: center; padding: 16px;
+  border-radius: var(--r-card); border: 2px solid color-mix(in srgb, var(--coral) 55%, transparent);
+  background: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--coral) 30%, transparent), transparent 60%),
+              radial-gradient(120% 140% at 100% 100%, color-mix(in srgb, var(--purple) 26%, transparent), transparent 60%), var(--surf);
+  box-shadow: 0 4px 0 var(--coral-edge); animation: rise 420ms var(--ease) backwards; }
+.otm-invite::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.12) 50%, transparent 65%);
+  transform: translateX(-130%); animation: badge-shine 5.5s ease-in-out 1.2s infinite; }
+.otm-invite .mega { grid-row: span 2; font-size: 34px; line-height: 1; transform-origin: 70% 70%; animation: mega-nudge 3.6s ease-in-out 1s infinite; }
+@keyframes mega-nudge { 0%, 78%, 100% { transform: none; } 84% { transform: rotate(-12deg) scale(1.08); } 92% { transform: rotate(8deg) scale(1.08); } }
+.otm-invite .txt { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.otm-invite .txt b { font-size: 16px; font-weight: 900; line-height: 1.25; }
+.otm-invite .txt > span { font-size: 13.5px; color: var(--text2); }
+.otm-invite .gain { font-weight: 800; }
+.otm-invite .gain i { font-style: normal; font-weight: 900; color: var(--green); }
+.otm-invite .btn { grid-column: 1 / -1; margin-top: 6px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .otm-step.pl .sparks, .otm-invite::after { display: none; }
+  .uni-podium .otm-step.pl.p1 .uni-lift, .otm-invite .mega { animation: none; }
+}

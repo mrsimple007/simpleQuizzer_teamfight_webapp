@@ -41,7 +41,7 @@ export type GameState = {
   phase2?: boolean; ball_today?: number; ball_cap?: number; university_id?: number | null; remind_off?: boolean;
 };
 export type University = { id: number; name: string; short: string; region: string; kind: string };
-export type OtmRow = University & { rank: number; score: number; members: number };
+export type OtmRow = University & { rank: number; score: number; members: number; move?: number; new?: boolean };
 export type Otm = {
   week_start: string; board: OtmRow[]; total: number; ball_today: number; ball_cap: number;
   mine: (University & { rank: number | null; score: number; members: number; set_at: string | null }) | null;
@@ -171,7 +171,9 @@ export const api = {
   privacy: (hidden: boolean) => call<{ hidden: boolean }>("POST", "/game/privacy", { hidden }),
   wearFrame: (frame: number) => call<{ ok: true; frame: number }>("POST", "/game/frame", { frame }),
   universities: () => call<{ items: University[] }>("GET", "/game/universities"),
-  setUniversity: (id: number) => call<{ ok: true; university_id: number; next_change_at: string | null }>("POST", "/game/university", { id }),
+  setUniversity: (id: number) => call<{ ok: true; university_id: number; next_change_at: string | null; invite_bonus?: number }>("POST", "/game/university", { id }),
+  // 📣 the start argument of my "join my university" link (ball only when a friend joins)
+  otmInvite: () => call<{ start: string }>("POST", "/game/otm/invite"),
   otm: () => call<Otm>("GET", "/game/otm"),
   otmPage: (id: number) => call<OtmPage>("GET", `/game/otm/${id}`),
   otmPlayer: (id: number, pos: number, name: string) => call<PlayerCard>("GET", `/game/otm/${id}/player/${pos}?name=${encodeURIComponent(name)}`),

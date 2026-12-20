@@ -244,3 +244,21 @@ def test_otm_avatars_skip_hidden_and_send_no_ids(client, monkeypatch):
     r = client.get("/api/game/otm/2/avatars").json()
     assert seen["pairs"] == [(0, 777), (2, 42)]              # Jasur is hidden: no photo
     assert set(r["items"]) == {"0", "2"}
+
+
+def test_daily_set_falls_back_to_uz_when_build_fails(monkeypatch):
+    async def rpc(name, params):
+        if params["p_lang"] == "en":
+            raise RuntimeError("canceling statement due to statement timeout")
+        return SET
+    monkeypatch.setattr(game2_api.g, "_rpc", rpc)
+    lang, qs = asyncio.run(game2_api.daily_set("en", "2026-12-20"))
+    assert lang == "uz" and len(qs) == 10
+
+
+def test_daily_set_uz_failure_still_raises(monkeypatch):
+    async def rpc(name, params):
+        raise RuntimeError("down")
+    monkeypatch.setattr(game2_api.g, "_rpc", rpc)
+    with pytest.raises(RuntimeError):
+        asyncio.run(game2_api.daily_set("uz", "2026-12-20"))

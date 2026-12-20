@@ -67,8 +67,15 @@ async def today_lang(user_id: int, today: str) -> Optional[str]:
 
 
 async def daily_set(lang: str, today: str) -> tuple:
-    """(lang, questions): the user's language, or Uzbek if that set can't be made."""
-    qs = await g._rpc("daily_build", {"p_day": today, "p_lang": lang}) or []
+    """(lang, questions): the user's language, or Uzbek if that set can't be made
+    (too few questions, or the build failed, e.g. a database timeout)."""
+    try:
+        qs = await g._rpc("daily_build", {"p_day": today, "p_lang": lang}) or []
+    except Exception as e:
+        if lang == "uz":
+            raise
+        logger.warning(f"[GAME2] daily_build {lang} failed, using uz: {type(e).__name__}")
+        qs = []
     if not qs and lang != "uz":
         lang = "uz"
         qs = await g._rpc("daily_build", {"p_day": today, "p_lang": lang}) or []

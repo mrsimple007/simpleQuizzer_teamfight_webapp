@@ -61,7 +61,7 @@ export default function Rating({ me, tab }: { me: Me; tab?: RatingTab }) {
   useEffect(() => { if (p2) loadOtm(); }, [p2]);
 
   // No segment in the link: universities first when they exist, otherwise players.
-  const active: RatingTab = !p2 ? "players" : seg ?? "otm";
+  const active: RatingTab = !p2 ? "players" : seg ?? "players";     // players first; OTMs one tap away
   const pick = (s: RatingTab) => {
     setSeg(s);
     history.replaceState(null, "", href({ name: "rating", tab: s }));   // no hashchange: keeps the scroll
@@ -88,7 +88,7 @@ export default function Rating({ me, tab }: { me: Me; tab?: RatingTab }) {
 
       {p2 && (
         <div className="rt-seg" role="tablist" aria-label={t("rating")}>
-          {([["otm", "🏛", "rtSegOtm"], ["players", "👥", "rtSegPlayers"], ["uni", "🎓", "rtSegUni"]] as [RatingTab, string, TKey][]).map(([k, e, l]) => (
+          {([["players", "👥", "rtSegPlayers"], ["otm", "🏛", "rtSegOtm"], ["uni", "🎓", "rtSegUni"]] as [RatingTab, string, TKey][]).map(([k, e, l]) => (
             <button key={k} role="tab" aria-selected={active === k} className={active === k ? "on" : ""} onClick={() => pick(k)}>
               <i aria-hidden="true">{e}</i><span>{t(l)}</span>
             </button>

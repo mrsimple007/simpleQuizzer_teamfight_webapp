@@ -229,7 +229,7 @@ const uz = {
   rtEnds: "Hafta tugashiga",
   rtEndsIn: "Hafta tugashiga {d} kun {h} soat {m} daqiqa",
   rtD: "kun", rtH: "soat", rtM: "daq",
-  rtSegOtm: "OTMlar", rtSegPlayers: "O'yinchilar", rtSegUni: "OTMim",
+  rtSegOtm: "OTMlar", rtSegPlayers: "O'yinchilar", rtSegUni: "Mening OTM",
   rtMyPlace: "Mening o'rnim", rtOtmPlace: "OTM", rtBallToday: "Bugun",
   rtNotRanked: "Hali ro'yxatda yo'q", rtNoUni: "Tanlanmagan",
   rtCorrect: "to'g'ri",

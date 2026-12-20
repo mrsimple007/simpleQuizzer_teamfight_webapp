@@ -14,6 +14,8 @@ type WebApp = {
   initDataUnsafe?: { user?: { id: number; first_name?: string; language_code?: string; photo_url?: string }; start_param?: string };
   ready(): void;
   expand(): void;
+  platform?: string;
+  requestFullscreen?(): void;     // Bot API 8.0+
   close(): void;
   setHeaderColor?(c: string): void;
   setBackgroundColor?(c: string): void;
@@ -37,11 +39,24 @@ export function initTelegram(): void {
   try {
     tg?.ready();
     tg?.expand();
+    fullscreenOnPhones();
     tg?.setHeaderColor?.("#161c23");       // = --bg in styles.css
     tg?.setBackgroundColor?.("#161c23");
     tg?.setBottomBarColor?.("#161c23");
   } catch {
     /* older clients */
+  }
+}
+
+/** Phones open the app full screen (Telegram 8.0+). Telegram's own header goes away; its
+ *  close and menu buttons float over the page, so the CSS keeps --safe-t free at the top. */
+function fullscreenOnPhones(): void {
+  try {
+    if (tg?.requestFullscreen && tg.isVersionAtLeast?.("8.0") && ["ios", "android", "android_x"].includes(tg.platform || "")) {
+      tg.requestFullscreen();
+    }
+  } catch {
+    /* not allowed here: stays expanded */
   }
 }
 

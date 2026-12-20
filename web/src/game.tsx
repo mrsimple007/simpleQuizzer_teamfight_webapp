@@ -1,7 +1,7 @@
 // 🎮 Gamification phase 1 on the client: one shared state (level, ⭐, 🎁, 🏅, shop),
 // the daily gift sheet, the framed avatar with its level ring, badges and the shop.
 // The server decides everything (prices, rewards, grants); this file only shows it.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError, type GameBadge, type GameState, type PlayerCard, type ShopItem } from "./api";
 import { t, money, type TKey } from "./i18n";
 import { haptic } from "./tg";
@@ -112,10 +112,74 @@ export function BadgeGrid({ badges }: { badges: GameBadge[] }) {
 
 // ── avatar with frame and level ring ──
 
-/** The first letter for an avatar: a whole character (emoji, 𝒦…), plain when Unicode has one. */
+const SHOWN = /[\p{L}\p{N}\p{Extended_Pictographic}]/u;
+
+/** The first letter for an avatar: a whole character (emoji, 𝒦…), plain when Unicode has one.
+ *  Names that are only dots or symbols ("." "...") get 👤 instead of a dot. */
 export function initial(name?: string | null): string {
-  const ch = Array.from((name || "?").normalize("NFKC").trim())[0] || "?";
-  return ch.toUpperCase();
+  const chars = Array.from((name || "").normalize("NFKC").trim());
+  const ch = chars.find((c) => SHOWN.test(c));
+  return ch ? ch.toUpperCase() : "👤";
+}
+
+/** A name to show: "O'yinchi" when it has no letter, digit or emoji (e.g. "."). */
+export function shownName(name?: string | null): string {
+  const n = (name || "").trim();
+  return SHOWN.test(n) ? n : t("lbPlayer");
+}
+
+// ── 🏅 tiers: how a level looks everywhere (ring, badge, name on the card) ──
+
+export type Tier = "stone" | "bronze" | "silver" | "gold" | "diamond" | "legend";
+const TIERS: [number, Tier][] = [[30, "legend"], [20, "diamond"], [10, "gold"], [5, "silver"], [3, "bronze"], [1, "stone"]];
+
+export function tierOf(level?: number | null): Tier {
+  const lv = level || 1;
+  return (TIERS.find(([min]) => lv >= min) || TIERS[TIERS.length - 1])[1];
+}
+
+export function tierName(level?: number | null): string {
+  const k = tierOf(level);
+  return t(("tier" + k[0].toUpperCase() + k.slice(1)) as TKey);
+}
+
+// ── numbers that count up (scores on the boards) ──
+
+const reduceMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Counts from the last shown value (0 on first show) to `value`; plain number with reduced motion. */
+export function CountUp({ value, delay = 0, ms = 900 }: { value: number; delay?: number; ms?: number }) {
+  const [shown, setShown] = useState(() => (reduceMotion() ? value : 0));
+  const last = useRef(shown);
+  useEffect(() => {
+    if (reduceMotion()) { last.current = value; setShown(value); return; }
+    let raf = 0;
+    const from = last.current;
+    const start = performance.now() + delay;
+    const tick = (now: number) => {
+      const p = Math.min(1, Math.max(0, (now - start) / ms));
+      const e = 1 - Math.pow(1 - p, 3);                  // ease-out cubic
+      last.current = Math.round(from + (value - from) * e);
+      setShown(last.current);
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value, delay, ms]);
+  return <>{money(shown)}</>;
+}
+
+/** ▲2 / ▼1 / NEW since yesterday on this week's board; nothing when unchanged or unknown. */
+export function MoveChip({ move, isNew, delay = 0 }: { move?: number; isNew?: boolean; delay?: number }) {
+  const style = { animationDelay: `${delay}ms` };
+  if (isNew) return <span className="mv new" style={style} title={t("lbNewHint")}>{t("lbNew")}</span>;
+  if (!move) return null;
+  const up = move > 0;
+  return (
+    <span className={`mv ${up ? "up" : "down"} num`} style={style} aria-label={t(up ? "lbUp" : "lbDown", { n: Math.abs(move) })}>
+      <span aria-hidden="true">{up ? "▲" : "▼"}</span>{Math.abs(move)}
+    </span>
+  );
 }
 
 export function GameAvatar({ letter, level, into, need, frame, size = 56, ring = true, photo }: {
@@ -125,8 +189,9 @@ export function GameAvatar({ letter, level, into, need, frame, size = 56, ring =
   const pct = need ? Math.min(1, Math.max(0, (into || 0) / need)) : 0;
   const showRing = ring && level != null;
   return (
-    <span className={`gav ${frame ? "fr-" + frame : ""} ${showRing ? "" : "bare"}`} style={{ width: size + 22, height: size + 22 }}
-      aria-label={level ? t("gLevelN", { n: level }) : undefined}>
+    <span className={`gav ${frame ? "fr-" + frame : ""} ${showRing ? "" : "bare"} ${level != null ? "t-" + tierOf(level) : ""}`}
+      style={{ width: size + 22, height: size + 22 }}
+      aria-label={level ? `${t("gLevelN", { n: level })} · ${tierName(level)}` : undefined}>
       {showRing && (
         <svg className="ring" viewBox="0 0 36 36" aria-hidden="true">
           <circle cx="18" cy="18" r="17" className="bg" />
@@ -149,7 +214,7 @@ export function GameBar({ g, onOpen, onGift }: { g: GameState; onOpen: () => voi
   return (
     <div className="gbar">
       <button className="main" onClick={onOpen} aria-label={`${t("gLevelN", { n: g.level })}, ${g.stars} ⭐`}>
-        <span className="lvl num">{t("gLv")} {g.level}</span>
+        <span className={`lvl num t-${tierOf(g.level)}`} title={tierName(g.level)}>{t("gLv")} {g.level}</span>
         <span className="xp">
           <span className="track"><span className="fill" style={{ width: pct + "%" }} /></span>
           <span className="cap num">{t("gXpOf", { a: g.into, b: g.need })}</span>
@@ -345,7 +410,8 @@ export function PlayerSheet({ pos, name, onClose, onStale, load, ball }: {
           <>
             <div className="pc-head">
               <GameAvatar letter={initial(c.first_name)} level={c.level} into={c.into} need={c.need} frame={c.frame} size={84} />
-              <h2 className="ellipsis">{c.first_name}{c.is_me ? ` (${t("lbYou")})` : ""}</h2>
+              <h2 className="ellipsis">{shownName(c.first_name)}{c.is_me ? ` (${t("lbYou")})` : ""}</h2>
+              <span className={`pc-tier t-${tierOf(c.level)}`}>{t("gLevelN", { n: c.level })} · {tierName(c.level)}</span>
               <span className="dim num">#{c.rank} · {ball ? t("ballN", { n: c.correct }) : t("correctN", { n: c.correct })}</span>
               {c.frame > 0 && <span className="pc-frame">{t(("frame_" + c.frame) as TKey)}</span>}
             </div>

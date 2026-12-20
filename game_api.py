@@ -251,16 +251,58 @@ async def week_board(user_id: int, limit: int) -> List[Dict]:
     return await _rpc("game_week_board", {"p_user_id": user_id, "p_limit": limit}) or []
 
 
-def board_view(rows: List[Dict]) -> List[Dict]:
+# ▲▼ yesterday's rank on this week's board (game_board_moves). It cannot change during the
+# day, so it is fetched once a day per player and kept in memory.
+_prev: Dict[str, Any] = {"day": None, "ranks": {}}
+_moves_warned = False
+PREV_CACHE_MAX = 20000
+
+
+async def board_moves(rows: List[Dict]) -> Optional[Dict[int, Optional[int]]]:
+    """{user_id: yesterday's rank or None (not on the board yesterday)} for the rows.
+    None on Monday (the week starts over) or if the function is missing (migration not run)."""
+    global _moves_warned
+    today = prof.today_tashkent()
+    if today.weekday() == 0:
+        return None
+    if _prev["day"] != today or len(_prev["ranks"]) > PREV_CACHE_MAX:
+        _prev["day"], _prev["ranks"] = today, {}
+    known: Dict[int, Optional[int]] = _prev["ranks"]
+    ids = [int(r["user_id"]) for r in rows if r.get("user_id") is not None]
+    missing = [i for i in ids if i not in known][:101]
+    if missing:
+        try:
+            got = await _rpc("game_board_moves", {"p_user_ids": missing}) or []
+        except Exception as e:
+            if not _moves_warned:
+                _moves_warned = True
+                logger.warning(f"[GAME] game_board_moves unavailable: {type(e).__name__}")
+            return None
+        prev = {int(g["user_id"]): int(g["prev_rank"]) for g in got}
+        for i in missing:
+            known[i] = prev.get(i)
+    return {i: known.get(i) for i in ids}
+
+
+def board_view(rows: List[Dict], prev: Optional[Dict[int, Optional[int]]] = None) -> List[Dict]:
     """What the app may see: rank, first name, score, level, frame, and whether a card opens.
-    `pos` is the row's place in this list; the card route checks it against the name."""
+    `pos` is the row's place in this list; the card route checks it against the name.
+    With `prev` (board_moves): `move` = places gained since yesterday (negative: lost),
+    `new` = not on the board yesterday. Never the user id."""
     out = []
     for pos, r in enumerate(rows):
         me = bool(r.get("is_me"))
-        out.append({"pos": pos, "rank": int(r["rank"]), "first_name": str(r.get("first_name") or "")[:32],
-                    "correct": int(r.get("correct") or 0), "answered": int(r.get("answered") or 0),
-                    "is_me": me, "level": game.level_of(int(r.get("xp") or 0))["level"],
-                    "frame": int(r.get("frame") or 0), "can_open": me or not r.get("hidden")})
+        row = {"pos": pos, "rank": int(r["rank"]), "first_name": str(r.get("first_name") or "")[:32],
+               "correct": int(r.get("correct") or 0), "answered": int(r.get("answered") or 0),
+               "is_me": me, "level": game.level_of(int(r.get("xp") or 0))["level"],
+               "frame": int(r.get("frame") or 0), "can_open": me or not r.get("hidden")}
+        if prev is not None and r.get("user_id") is not None:
+            before = prev.get(int(r["user_id"]))
+            if before is None:
+                row["new"] = True
+            else:
+                row["move"] = before - row["rank"]
+        out.append(row)
     return out
 
 

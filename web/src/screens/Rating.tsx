@@ -6,12 +6,12 @@
 // of the week (Monday 00:00 Tashkent) and three tiles show my places at a glance; a tile
 // opens its segment (today's ball is shown, not a link). Names are first names only, user ids never reach the page.
 // Styles: .rt-* in styles.css (the boards reuse .otm-* and .lb-*).
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { api, ApiError, type LeaderRow, type Me, type Otm as OtmData, type OtmPage } from "../api";
 import { t, money, type TKey } from "../i18n";
 import { go, href, type RatingTab } from "../router";
 import { Icon, Spinner } from "../ui";
-import { GameAvatar, PlayerSheet, initial, reloadGame, patchGame, useGame } from "../game";
+import { CountUp, GameAvatar, MoveChip, PlayerSheet, initial, reloadGame, patchGame, shownName, useGame } from "../game";
 import { DuelCard } from "../DuelCard";
 import { OtmPanel, PickCta, StudentList, UniMark, UniPicker, weekRange } from "./Otm";
 
@@ -175,6 +175,7 @@ function Players({ board, me, onStale }: { board: LeaderRow[] | null; me: Me; on
   // Ties can put two people on one place: the podium takes the first three rows ranked 1–3.
   const top = board.filter((r) => r.rank <= 3).slice(0, 3);
   const rest = board.slice(top.length);
+  const around = t("correctN", { n: "\u0000" }).split("\u0000");     // "{n} to'g'ri" around the counting number
   const open = (r: LeaderRow) => (r.can_open && r.pos != null ? () => setCard({ pos: r.pos!, name: r.first_name }) : undefined);
 
   return (
@@ -191,21 +192,22 @@ function Players({ board, me, onStale }: { board: LeaderRow[] | null; me: Me; on
             const prev = i === 0 ? top[top.length - 1] : rest[i - 1];
             const inner = (
               <>
-                <span className="r num">{r.rank}</span>
+                <span className="r num">{r.rank}<MoveChip move={r.move} isNew={r.new} delay={rowDelay(i) + 380} /></span>
                 {r.level != null
                   ? <GameAvatar letter={initial(r.first_name)} level={r.level} frame={r.frame} size={34} ring={false} photo={r.pos != null ? photos[r.pos] : undefined} />
                   : <span className="avatar" aria-hidden="true" style={{ width: 34, height: 34, fontSize: 15 }}>{initial(r.first_name)}</span>}
-                <span className="who ellipsis">{r.first_name}{r.is_me ? ` (${t("lbYou")})` : ""}</span>
-                <span className="sc num">{t("correctN", { n: r.correct })}</span>
+                <span className="who ellipsis">{shownName(r.first_name)}{r.is_me ? ` (${t("lbYou")})` : ""}</span>
+                <span className="sc num">{around[0]}<CountUp value={r.correct} delay={rowDelay(i)} ms={700} />{around[1]}</span>
                 {r.can_open && <span className="muted" aria-hidden="true"><Icon name="chevron" /></span>}
               </>
             );
             const fn = open(r);
+            const st = { "--i": Math.min(i, 12) } as CSSProperties;
             return (
               <div key={i}>
                 {prev && r.rank > prev.rank + 1 && <div className="lb-gap" aria-hidden="true">···</div>}
-                {fn ? <button className={`lb-row tap ${r.is_me ? "me" : ""}`} onClick={fn}>{inner}</button>
-                  : <div className={`lb-row ${r.is_me ? "me" : ""}`}>{inner}</div>}
+                {fn ? <button className={`lb-row tap in ${r.is_me ? "me" : ""}`} style={st} onClick={fn}>{inner}</button>
+                  : <div className={`lb-row in ${r.is_me ? "me" : ""}`} style={st}>{inner}</div>}
               </div>
             );
           })}
@@ -227,22 +229,34 @@ function Players({ board, me, onStale }: { board: LeaderRow[] | null; me: Me; on
   );
 }
 
+// The steps come up 3 → 2 → 1, then the avatars land and the scores count (ms).
+const STEP_AT: Record<number, number> = { 3: 0, 2: 140, 1: 280 };
+/** When a list row (4th place on) starts coming in: after the podium, 40 ms apart. */
+const rowDelay = (i: number) => 620 + Math.min(i, 12) * 40;
+
 function PlayerStep({ r, place, onClick, photo }: { r: LeaderRow; place: number; onClick?: () => void; photo?: string }) {
   const letter = initial(r.first_name);
+  const at = STEP_AT[place] ?? 0;
   const body = (
     <>
-      <span className="medal" aria-hidden="true">{MEDALS[place - 1]}</span>
-      {r.level != null
-        ? <GameAvatar letter={letter} level={r.level} frame={r.frame} size={place === 1 ? 50 : 40} ring={false} photo={photo} />
-        : <span className="avatar" aria-hidden="true" style={{ width: 48, height: 48, fontSize: 20 }}>{letter}</span>}
-      <span className="nm ellipsis">{r.first_name}{r.is_me ? ` (${t("lbYou")})` : ""}</span>
-      <span className="block">
-        <b className="num">{r.correct}</b>
+      <span className="who-top" style={{ animationDelay: `${at + 320}ms` }}>
+        {place === 1 && <span className="rays" aria-hidden="true" />}
+        {place === 1
+          ? <span className="medal crown" aria-hidden="true">👑</span>
+          : <span className="medal" aria-hidden="true">{MEDALS[place - 1]}</span>}
+        {r.level != null
+          ? <GameAvatar letter={letter} level={r.level} frame={r.frame} size={place === 1 ? 50 : 40} ring={false} photo={photo} />
+          : <span className="avatar" aria-hidden="true" style={{ width: 48, height: 48, fontSize: 20 }}>{letter}</span>}
+      </span>
+      <span className="nm ellipsis">{shownName(r.first_name)}{r.is_me ? ` (${t("lbYou")})` : ""}</span>
+      <MoveChip move={r.move} isNew={r.new} delay={at + 700} />
+      <span className="block" style={{ animationDelay: `${at}ms` }}>
+        <b className="num"><CountUp value={r.correct} delay={at + 260} /></b>
         <span>{t("rtCorrect")}</span>
       </span>
     </>
   );
-  const cls = `otm-step p${place} ${r.is_me ? "me" : ""}`;
+  const cls = `otm-step p${place} pl ${r.is_me ? "me" : ""}`;
   return onClick ? <button className={cls} onClick={onClick}>{body}</button> : <div className={cls}>{body}</div>;
 }
 

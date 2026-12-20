@@ -2,13 +2,13 @@
 // 50 best students this week; ball comes from "Kunlik 10", Avtotest, the exam and fixed
 // mistakes, at most 300 a day (the server counts all of it). A university can be changed
 // once in 30 days. Styles: .otm-* in styles.css.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { api, ApiError, type Otm as Data, type OtmPage, type OtmRow, type OtmStudent, type University } from "../api";
 import { t, shortDate, money, type TKey } from "../i18n";
 import { go } from "../router";
 import { confirmDialog, haptic } from "../tg";
 import { Icon, Spinner, toast } from "../ui";
-import { BallMeter, GameAvatar, PlayerSheet, initial, patchGame, reloadGame } from "../game";
+import { BallMeter, GameAvatar, PlayerSheet, initial, patchGame, reloadGame, shownName } from "../game";
 
 const KINDS = ["Davlat", "Xususiy", "Filial", "Boshqa"] as const;
 const CHANGE_DAYS = 30;
@@ -295,20 +295,20 @@ export function StudentList({ id, students, onStale }: { id: number; students: O
   return (
     <>
       <div className="lb">
-        {students.map((s) => {
+        {students.map((s, i) => {
           const inner = (
             <>
               <span className={`r num ${s.rank <= 3 ? "medal" : ""}`}>{s.rank <= 3 ? ["🥇", "🥈", "🥉"][s.rank - 1] : s.rank}</span>
               <GameAvatar letter={initial(s.first_name)} level={s.level} frame={s.frame} size={34} ring={false} photo={photos[s.pos]} />
-              <span className="who ellipsis">{s.first_name}{s.is_me ? ` (${t("lbYou")})` : ""}</span>
+              <span className="who ellipsis">{shownName(s.first_name)}{s.is_me ? ` (${t("lbYou")})` : ""}</span>
               <span className="sc num" style={{ color: "var(--accent)" }}>{t("ballN", { n: s.ball })}</span>
               {s.can_open && <span className="muted" aria-hidden="true"><Icon name="chevron" /></span>}
             </>
           );
           return s.can_open ? (
-            <button key={s.pos} className={`lb-row tap ${s.is_me ? "me" : ""}`} onClick={() => setCard({ pos: s.pos, name: s.first_name })}>{inner}</button>
+            <button key={s.pos} className={`lb-row tap in ${s.is_me ? "me" : ""}`} style={{ "--i": Math.min(i, 12) } as CSSProperties} onClick={() => setCard({ pos: s.pos, name: s.first_name })}>{inner}</button>
           ) : (
-            <div key={s.pos} className={`lb-row ${s.is_me ? "me" : ""}`}>{inner}</div>
+            <div key={s.pos} className={`lb-row in ${s.is_me ? "me" : ""}`} style={{ "--i": Math.min(i, 12) } as CSSProperties}>{inner}</div>
           );
         })}
       </div>

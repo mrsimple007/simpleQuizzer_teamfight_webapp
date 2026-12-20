@@ -45,7 +45,10 @@ export type OtmRow = University & { rank: number; score: number; members: number
 export type Otm = {
   week_start: string; board: OtmRow[]; total: number; ball_today: number; ball_cap: number;
   mine: (University & { rank: number | null; score: number; members: number; set_at: string | null }) | null;
+  // 🏆 this month's leaders (weekly board, monthly winners); null before the 2026-12-23 migration
+  month?: { top: (University & { rank: number; score: number })[]; ends: string } | null;
 };
+export type UniRequest = { name: string; short?: string | null; region: string; kind: "Davlat" | "Xususiy" | "Filial" | "Boshqa" };
 export type OtmStudent = { pos: number; rank: number; first_name: string; ball: number; is_me: boolean; level: number; frame: number; can_open: boolean };
 export type OtmPage = University & { rank: number | null; score: number; members: number; students: OtmStudent[] };
 export type DailyPast = { choice: number; correct: boolean; counted: boolean; answer: number; explanation: string | null };
@@ -170,7 +173,9 @@ export const api = {
   seen: (what: "rating" | "uni_prompt") => call<{ ok: true }>("POST", "/game/seen", { what }),
   privacy: (hidden: boolean) => call<{ hidden: boolean }>("POST", "/game/privacy", { hidden }),
   wearFrame: (frame: number) => call<{ ok: true; frame: number }>("POST", "/game/frame", { frame }),
-  universities: () => call<{ items: University[] }>("GET", "/game/universities"),
+  universities: (want?: number) => call<{ items: University[] }>("GET", `/game/universities${want ? `?want=${want}` : ""}`),
+  // 🏛 "my university isn't in the list": an admin adds it from the bot
+  uniRequest: (body: UniRequest) => call<{ ok: boolean; reason?: "limit" | "duplicate" | "exists" | "failed"; university_id?: number }>("POST", "/game/university/request", body),
   setUniversity: (id: number) => call<{ ok: true; university_id: number; next_change_at: string | null; invite_bonus?: number }>("POST", "/game/university", { id }),
   // 📣 the start argument of my "join my university" link (ball only when a friend joins)
   otmInvite: () => call<{ start: string }>("POST", "/game/otm/invite"),

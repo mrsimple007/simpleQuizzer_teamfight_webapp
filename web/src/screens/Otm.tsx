@@ -3,7 +3,7 @@
 // mistakes, at most 300 a day (the server counts all of it). A university can be changed
 // once in 30 days. Styles: .otm-* in styles.css.
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { api, ApiError, type Otm as Data, type OtmPage, type OtmRow, type OtmStudent, type University } from "../api";
+import { api, ApiError, type Otm as Data, type OtmPage, type OtmRow, type OtmStudent, type UniRequest, type University } from "../api";
 import { t, shortDate, money, type TKey } from "../i18n";
 import { go } from "../router";
 import { BOT_USERNAME, confirmDialog, haptic, openTelegram } from "../tg";
@@ -44,7 +44,7 @@ export function weekRange(start: string): string {
 
 /** 🏛 The university board inside the Reyting tab: my university, today's ball, Kunlik 10,
  *  how to earn ball, the podium and the list. `data` comes from the tab (one request). */
-export function OtmPanel({ data, onChanged, join }: { data: Data; onChanged: () => void; join?: number }) {
+export function OtmPanel({ data, onChanged, join, req }: { data: Data; onChanged: () => void; join?: number; req?: boolean }) {
   // a friend's invite (otmjoin_<id>): open the picker on that university, unless it's already mine
   const [picking, setPicking] = useState(() => !!join && join !== data.mine?.id);
   const lock = nextChange(data.mine?.set_at ?? null);
@@ -55,6 +55,7 @@ export function OtmPanel({ data, onChanged, join }: { data: Data; onChanged: () 
 
   return (
     <>
+      <OtmHero month={data.month} />
       {/* 🏆 the rating first: it's what the tab is about */}
       {data.board.length === 0 ? (
         <div className="rt-empty"><span aria-hidden="true">🏛</span><p>{t("gOtmEmpty")}</p></div>
@@ -119,7 +120,7 @@ export function OtmPanel({ data, onChanged, join }: { data: Data; onChanged: () 
       <p className="note">{t("gOtmRules")}</p>
 
       {picking && (
-        <UniPicker current={data.mine?.id ?? null} suggest={join}
+        <UniPicker current={data.mine?.id ?? null} suggest={join} suggestReq={req}
           onClose={() => { setPicking(false); dropJoin(); }}
           onSaved={(id) => { setPicking(false); dropJoin(); patchGame({ university_id: id }); onChanged(); reloadGame(); }} />
       )}
@@ -127,9 +128,36 @@ export function OtmPanel({ data, onChanged, join }: { data: Data; onChanged: () 
   );
 }
 
+// ── 🏆 "fight for your university": weekly board, monthly winners (owner, 2026-12-20) ──
+function OtmHero({ month }: { month?: Data["month"] }) {
+  const left = month ? Math.max(0, Math.round((new Date(month.ends + "T23:59:59+05:00").getTime() - Date.now()) / 86_400_000)) : 0;
+  return (
+    <section className="otm-fight" aria-label={t("otmHeroTitle")}>
+      <span className="cup" aria-hidden="true">🏆</span>
+      <h2>{t("otmHeroTitle")}</h2>
+      <p>{t("otmHeroText")}</p>
+      {month && month.top.length > 0 && (
+        <div className="otm-month">
+          <span className="label">{t("otmMonthLeaders")}</span>
+          <div className="row">
+            {month.top.map((u) => (
+              <span key={u.id} className={`chip r${u.rank}`}>
+                <i aria-hidden="true">{["🥇", "🥈", "🥉"][u.rank - 1] ?? `${u.rank}.`}</i>
+                <b>{u.short || u.name}</b>
+                <span className="num">{money(u.score)}</span>
+              </span>
+            ))}
+          </div>
+          <span className="left">{left === 0 ? t("otmMonthLastDay") : t("otmMonthLeft", { n: left })}</span>
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** The invite link is one-shot: once the picker closes, a back or reload must not reopen it. */
 function dropJoin() {
-  if (/^#\/rating\/otm\/\d+/.test(location.hash)) history.replaceState(null, "", "#/rating/otm");
+  if (/^#\/rating\/otm\/r?\d+/.test(location.hash)) history.replaceState(null, "", "#/rating/otm");
 }
 
 // ── 📣 invite friends for my university (owner's rule: ball only when a friend joins) ──
@@ -236,17 +264,19 @@ function UniRow({ u, i, max, mine }: { u: OtmRow; i: number; max: number; mine: 
 
 // ── picker: search, grouped by kind ──
 
-export function UniPicker({ current, onClose, onSaved, suggest, intro }: {
+export function UniPicker({ current, onClose, onSaved, suggest, suggestReq, intro }: {
   current: number | null; onClose: () => void; onSaved: (id: number) => void;
   suggest?: number;                     // a friend's university (their invite): shown first
+  suggestReq?: boolean;                 // suggest is the one I asked for (an admin added it)
   intro?: boolean;                      // the app asked by itself (UniPrompt): say why, offer "later"
 }) {
   const [items, setItems] = useState<University[] | null>(null);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);       // "my university isn't in the list" form
 
   useEffect(() => {
-    api.universities().then((r) => setItems(r.items)).catch(() => { toast(t("loadError"), "bad"); onClose(); });
+    api.universities(suggest).then((r) => setItems(r.items)).catch(() => { toast(t("loadError"), "bad"); onClose(); });
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -283,34 +313,48 @@ export function UniPicker({ current, onClose, onSaved, suggest, intro }: {
     <div className="sheet-wrap" role="dialog" aria-modal="true" aria-label={t("gOtmPick")} onClick={onClose}>
       <div className="sheet otm-picker" onClick={(e) => e.stopPropagation()}>
         <span className="grab" aria-hidden="true" />
-        <h2>{t("gOtmPick")}</h2>
-        {intro && <p className="otm-picker-why">{t("uniPromptWhy")}</p>}
-        <label className="lib-search">
-          <span className="muted"><Icon name="search" size={18} /></span>
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("gOtmSearch")} aria-label={t("gOtmSearch")} autoFocus={!intro} />
-          {q && <button type="button" className="clear" aria-label={t("close")} onClick={() => setQ("")}><Icon name="x" size={14} /></button>}
-        </label>
-        <div className="otm-picker-list">
-          {!items && <div className="empty"><Spinner /></div>}
-          {items && groups.length === 0 && <p className="empty">{t("emptySearch")}</p>}
-          {groups.map(([kind, list]) => (
-            <section key={kind}>
-              <h3 className="label">{kind === "friend" ? t("gOtmFriendUni") : `${t(("uniKind_" + kind) as TKey)} · ${list.length}`}</h3>
-              {list.map((u) => (
-                <button key={u.id} className={`otm-opt ${u.id === current ? "on" : ""}`} disabled={busy} onClick={() => choose(u)}>
-                  <UniMark u={u} size={38} />
-                  <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
-                    <b className="ellipsis">{u.short}</b>
-                    <span className="dim" style={{ fontSize: 13, lineHeight: 1.3 }}>{u.name}</span>
-                  </span>
-                  <span className="label" style={{ flexShrink: 0 }}>{u.region}</span>
-                </button>
-              ))}
-            </section>
-          ))}
-        </div>
-        <p className="note">{t("gOtmPickNote", { n: CHANGE_DAYS })}</p>
-        {intro && <button className="btn btn-secondary" onClick={onClose}>{t("later")}</button>}
+        {asking && items ? (
+          <UniRequestForm items={items} initial={q} onBack={() => setAsking(false)}
+            onExists={(id) => { const u = items.find((x) => x.id === id); setAsking(false); setQ(u ? u.short || u.name : ""); }}
+            onSent={onClose} />
+        ) : (
+          <>
+          <h2>{t("gOtmPick")}</h2>
+          {intro && <p className="otm-picker-why">{t("uniPromptWhy")}</p>}
+          <label className="lib-search">
+            <span className="muted"><Icon name="search" size={18} /></span>
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("gOtmSearch")} aria-label={t("gOtmSearch")} autoFocus={!intro} />
+            {q && <button type="button" className="clear" aria-label={t("close")} onClick={() => setQ("")}><Icon name="x" size={14} /></button>}
+          </label>
+          <div className="otm-picker-list">
+            {!items && <div className="empty"><Spinner /></div>}
+            {items && groups.length === 0 && <p className="empty">{t("emptySearch")}</p>}
+            {groups.map(([kind, list]) => (
+              <section key={kind}>
+                <h3 className="label">{kind === "friend" ? t(suggestReq ? "uniReqAdded" : "gOtmFriendUni") : `${t(("uniKind_" + kind) as TKey)} · ${list.length}`}</h3>
+                {list.map((u) => (
+                  <button key={u.id} className={`otm-opt ${u.id === current ? "on" : ""}`} disabled={busy} onClick={() => choose(u)}>
+                    <UniMark u={u} size={38} />
+                    <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+                      <b className="ellipsis">{u.short}</b>
+                      <span className="dim" style={{ fontSize: 13, lineHeight: 1.3 }}>{u.name}</span>
+                    </span>
+                    <span className="label" style={{ flexShrink: 0 }}>{u.region}</span>
+                  </button>
+                ))}
+              </section>
+            ))}
+            {items && (
+              <button className={`otm-missing ${groups.length === 0 ? "big" : ""}`} onClick={() => setAsking(true)}>
+                <span aria-hidden="true">➕</span>
+                <span><b>{t("uniReqOpen")}</b><span>{t("uniReqOpenSub")}</span></span>
+              </button>
+            )}
+          </div>
+          <p className="note">{t("gOtmPickNote", { n: CHANGE_DAYS })}</p>
+          {intro && <button className="btn btn-secondary" onClick={onClose}>{t("later")}</button>}
+          </>
+        )}
       </div>
     </div>
   );
@@ -359,6 +403,76 @@ export function UniPrompt({ off }: { off?: boolean }) {
   return (
     <UniPicker current={null} intro onClose={() => setOpen(false)}
       onSaved={(id) => { setOpen(false); patchGame({ university_id: id }); reloadGame(); }} />
+  );
+}
+
+// ── ➕ "my university isn't in the list": the request goes to the admins through the bot ──
+function UniRequestForm({ items, initial, onBack, onExists, onSent }: {
+  items: University[]; initial: string; onBack: () => void; onExists: (id: number) => void; onSent: () => void;
+}) {
+  const [f, setF] = useState<UniRequest>({ name: initial.trim(), short: "", region: "", kind: "Davlat" });
+  const [busy, setBusy] = useState(false);
+  const regions = useMemo(() => [...new Set(items.map((u) => u.region).filter(Boolean))].sort(), [items]);
+  const name = f.name.trim(), region = f.region.trim(), short = (f.short || "").trim();
+  const valid = name.length >= 3 && name.length <= 150 && region.length >= 2 && region.length <= 60 && short.length <= 16
+    && (short.length === 0 || short.length >= 2);
+
+  const send = async () => {
+    if (!valid || busy) return;
+    setBusy(true);
+    try {
+      const r = await api.uniRequest({ name, short: short || null, region, kind: f.kind });
+      if (r.ok) {
+        haptic.ok();
+        toast(t("uniReqSent"), "ok");
+        onSent();
+      } else if (r.reason === "exists" && r.university_id) {
+        toast(t("uniReqExists"), "info");
+        onExists(r.university_id);
+      } else {
+        toast(t(r.reason === "duplicate" ? "uniReqDuplicate" : r.reason === "limit" ? "uniReqLimit" : "loadError"), "bad");
+      }
+    } catch (e) {
+      toast((e as ApiError).status === 0 ? t("offline") : t("loadError"), "bad");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="uni-req" role="group" aria-label={t("uniReqTitle")}>
+      <button className="link back" onClick={onBack}><Icon name="back" size={16} />{t("uniReqBack")}</button>
+      <h3>{t("uniReqTitle")}</h3>
+      <p className="dim">{t("uniReqSub")}</p>
+      <label className="field">
+        <span>{t("uniReqName")}</span>
+        <input value={f.name} maxLength={150} onChange={(e) => setF({ ...f, name: e.target.value })}
+          placeholder={t("uniReqNamePh")} autoComplete="off" />
+      </label>
+      <label className="field">
+        <span>{t("uniReqShort")}</span>
+        <input value={f.short || ""} maxLength={16} onChange={(e) => setF({ ...f, short: e.target.value })}
+          placeholder="TDAU" autoComplete="off" />
+      </label>
+      <label className="field">
+        <span>{t("uniReqRegion")}</span>
+        <input value={f.region} maxLength={60} list="uni-regions" onChange={(e) => setF({ ...f, region: e.target.value })}
+          placeholder={t("uniReqRegionPh")} autoComplete="off" />
+        <datalist id="uni-regions">{regions.map((r) => <option key={r} value={r} />)}</datalist>
+      </label>
+      <div className="field">
+        <span>{t("uniReqKind")}</span>
+        <div className="uni-req-kinds" role="radiogroup">
+          {KINDS.map((k) => (
+            <button key={k} role="radio" aria-checked={f.kind === k} className={f.kind === k ? "on" : ""}
+              onClick={() => setF({ ...f, kind: k })}>{t(("uniReqKind_" + k) as TKey)}</button>
+          ))}
+        </div>
+      </div>
+      <button className="btn btn-primary" disabled={!valid || busy} onClick={send}>
+        {busy ? <Spinner /> : t("uniReqSend")}
+      </button>
+    </div>
   );
 }
 

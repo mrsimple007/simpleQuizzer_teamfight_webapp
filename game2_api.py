@@ -8,7 +8,7 @@ before the user answers; boards carry first names only and user ids stay here.
 import logging
 import time
 from datetime import timedelta
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 BOARD_TTL = 60                      # the OTM board is the same for everyone: cache it
 _board: Dict[str, object] = {"at": 0.0, "rows": []}
 _unis: Dict[str, object] = {"at": 0.0, "rows": []}
+_month: Dict[str, object] = {"at": 0.0, "rows": None}
 STUDENTS = 20
 
 
@@ -34,8 +35,33 @@ async def otm_board() -> List[Dict]:
     return list(rows)
 
 
-async def universities() -> List[Dict]:
-    if time.time() - float(_unis["at"]) < 3600 and _unis["rows"]:
+async def otm_month_top(n: int = 3) -> Optional[List[Dict]]:
+    """🏆 This month's leaders (owner, 2026-12-20: weekly board, monthly winners). None when the
+    2026-12-23 migration isn't run; cached like the week board."""
+    if time.time() - float(_month["at"]) >= BOARD_TTL:
+        try:
+            rows = await g._rpc("otm_month_board", {}) or []
+        except Exception as e:
+            logger.warning(f"[GAME2] otm_month_board unavailable: {type(e).__name__}")
+            rows = None
+        _month.update(at=time.time(), rows=rows)
+    rows = _month["rows"]
+    if rows is None:
+        return None
+    return [{**uni_view(b), "rank": int(b["rank"]), "score": int(b["score"])} for b in rows if int(b["score"]) > 0][:n]
+
+
+def month_end(today) -> str:
+    """The last day of this month (Tashkent), for "N kun qoldi"."""
+    import calendar
+    return today.replace(day=calendar.monthrange(today.year, today.month)[1]).isoformat()
+
+
+async def universities(want: Optional[int] = None) -> List[Dict]:
+    """Active universities, cached for an hour; want: an id the caller expects (a request just
+    approved by an admin), read again when the cached list doesn't have it."""
+    fresh = time.time() - float(_unis["at"]) < 3600 and _unis["rows"]
+    if fresh and not (want and not any(int(u["id"]) == want for u in _unis["rows"])):
         return list(_unis["rows"])
     r = await lib._run(lambda: lib._sb().table("universities_simplequiz")
                        .select("id,name,short,region,kind").eq("active", True).order("id").execute())
@@ -139,6 +165,14 @@ class UniBody(BaseModel):
     id: int = Field(ge=1, le=32000)
 
 
+class UniRequestBody(BaseModel):
+    """🏛 "My university isn't in the list": the SQL function trims and checks again."""
+    name: str = Field(min_length=3, max_length=150)
+    short: Optional[str] = Field(default=None, max_length=16)
+    region: str = Field(min_length=2, max_length=60)
+    kind: Literal["Davlat", "Xususiy", "Filial", "Boshqa"]
+
+
 class DailyAnswerBody(BaseModel):
     lang: str = Field(max_length=2)
     idx: int = Field(ge=0, le=19)
@@ -164,9 +198,31 @@ def build_router(current_user: Callable) -> APIRouter:
     # ── universities ──
 
     @router.get("/universities")
-    async def list_universities(user: Dict = Depends(current_user)):
+    async def list_universities(want: Optional[int] = None, user: Dict = Depends(current_user)):
         _guard()
-        return {"items": [uni_view(u) for u in await universities()]}
+        return {"items": [uni_view(u) for u in await universities(want if want and 0 < want < 32000 else None)]}
+
+    @router.post("/university/request")
+    async def request_university(body: UniRequestBody, user: Dict = Depends(current_user)):
+        """Stores the request; the bot sends it to the admins (src/uni_requests.py in the bot).
+        {ok} or {ok:false, reason: limit | duplicate | exists (+university_id)}."""
+        _guard()
+        try:
+            r = await g._rpc("game_uni_request_add", {"p_user_id": user["id"], "p_name": body.name,
+                                                      "p_short": body.short, "p_region": body.region,
+                                                      "p_kind": body.kind}) or {}
+        except Exception as e:
+            logger.warning(f"[GAME2] uni request failed: {type(e).__name__}")
+            raise HTTPException(503, "Try again later")
+        if r.get("reason") == "bad":
+            raise HTTPException(422, "Check the fields")
+        if r.get("ok"):
+            g.event("uni_request")
+            return {"ok": True}
+        out = {"ok": False, "reason": str(r.get("reason") or "failed")}
+        if r.get("university_id"):
+            out["university_id"] = int(r["university_id"])
+        return out
 
     @router.post("/university")
     async def set_university(body: UniBody, user: Dict = Depends(current_user)):
@@ -230,6 +286,7 @@ def build_router(current_user: Callable) -> APIRouter:
             "total": len(board),
             "mine": mine,
             "ball_today": int(counts.get("b_total") or 0), "ball_cap": game.BALL_TOTAL_CAP,
+            "month": ({"top": top, "ends": month_end(today)} if (top := await otm_month_top()) is not None else None),
         }
 
     @router.get("/otm/{uni_id}")

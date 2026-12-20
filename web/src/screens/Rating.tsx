@@ -39,7 +39,7 @@ function thisMonday(): string {
   return now.toISOString().slice(0, 10);
 }
 
-export default function Rating({ me, tab, join }: { me: Me; tab?: RatingTab; join?: number }) {
+export default function Rating({ me, tab, join, req }: { me: Me; tab?: RatingTab; join?: number; req?: boolean }) {
   const g = useGame();
   const p2 = g?.phase2 === true;
   const [seg, setSeg] = useState<RatingTab | undefined>(tab);
@@ -109,7 +109,7 @@ export default function Rating({ me, tab, join }: { me: Me; tab?: RatingTab; joi
             </div>
           )}
           {!otm && !otmErr && <div className="empty"><Spinner /></div>}
-          {otm && active === "otm" && <div className="rt-panel" key="otm"><OtmPanel data={otm} onChanged={loadOtm} join={join} /></div>}
+          {otm && active === "otm" && <div className="rt-panel" key="otm"><OtmPanel data={otm} onChanged={loadOtm} join={join} req={req} /></div>}
           {otm && active === "uni" && <div className="rt-panel" key="uni"><MyUni data={otm} onChanged={loadOtm} /></div>}
         </>
       )}

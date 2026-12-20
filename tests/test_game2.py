@@ -352,3 +352,69 @@ def test_university_moves(client, monkeypatch):
     monkeypatch.setattr(game2_api.prof, "today_tashkent", lambda: date(2026, 12, 21))     # Monday: a new week
     game2_api._board["at"] = 0.0
     assert all("move" not in x and "new" not in x for x in client.get("/api/game/otm").json()["board"])
+
+
+# ── 🏛 monthly leaders and "my university isn't in the list" ──
+ORIG_UNIS = game2_api.universities                  # before any fixture patches it
+def test_otm_month_leaders_and_fallback(client, monkeypatch):
+    base = game_api._rpc
+
+    async def rpc(name, params):
+        if name == "otm_month_board":
+            return [{**BOARD[0], "score": 5000}, {**BOARD[1], "score": 0}]
+        return await base(name, params)
+    monkeypatch.setattr(game_api, "_rpc", rpc)
+    game2_api._month.update(at=0.0, rows=None)
+    m = client.get("/api/game/otm").json()["month"]
+    assert [x["short"] for x in m["top"]] == ["TDTU"] and m["top"][0]["score"] == 5000      # 0 ball: not a leader
+    assert m["ends"].endswith(("-28", "-29", "-30", "-31"))
+
+    async def broken(name, params):
+        if name == "otm_month_board":
+            raise RuntimeError("function does not exist")
+        return await base(name, params)
+    monkeypatch.setattr(game_api, "_rpc", broken)
+    game2_api._month.update(at=0.0, rows=None)
+    assert client.get("/api/game/otm").json()["month"] is None                              # migration not run
+
+
+def test_university_request(client, monkeypatch):
+    base, events, sent = game_api._rpc, [], []
+    answers = iter([{"ok": True, "id": 5}, {"ok": False, "reason": "exists", "university_id": 2},
+                    {"ok": False, "reason": "limit"}, {"ok": False, "reason": "bad"}])
+
+    async def rpc(name, params):
+        if name == "game_uni_request_add":
+            sent.append(params)
+            return next(answers)
+        return await base(name, params)
+    monkeypatch.setattr(game_api, "_rpc", rpc)
+    monkeypatch.setattr(game_api, "event", lambda kind, *a, **k: events.append(kind))
+    body = {"name": "Qarshi xalqaro universiteti", "region": "Qashqadaryo", "kind": "Filial"}
+    assert client.post("/api/game/university/request", json=body).json() == {"ok": True}
+    assert sent[0] == {"p_user_id": 42, "p_name": body["name"], "p_short": None, "p_region": "Qashqadaryo", "p_kind": "Filial"}
+    assert client.post("/api/game/university/request", json=body).json() == {"ok": False, "reason": "exists", "university_id": 2}
+    assert client.post("/api/game/university/request", json=body).json() == {"ok": False, "reason": "limit"}
+    assert client.post("/api/game/university/request", json=body).status_code == 422
+    assert events == ["uni_request"]
+    for bad in ({**body, "kind": "Hack"}, {**body, "name": "ab"}, {**body, "short": "x" * 17}, {**body, "region": ""}):
+        assert client.post("/api/game/university/request", json=bad).status_code == 422
+    assert len(sent) == 4                                       # bad bodies never reach the database
+
+
+def test_universities_want_refreshes_cache(client, monkeypatch):
+    calls = []
+
+    async def run(fn):
+        calls.append(1)
+        return SimpleNamespace(data=[{"id": 1, "name": "A univ", "short": "A", "region": "R", "kind": "Davlat"}])
+    monkeypatch.setattr(game2_api, "universities", ORIG_UNIS)      # the fixture replaces it with a stub
+    monkeypatch.setattr(lib, "_run", run)
+    game2_api._unis.update(at=0.0, rows=[])
+    client.get("/api/game/universities"); client.get("/api/game/universities")
+    assert len(calls) == 1                                       # cached
+    client.get("/api/game/universities?want=1")
+    assert len(calls) == 1                                       # has it: still cached
+    client.get("/api/game/universities?want=7")
+    assert len(calls) == 2                                       # a new one: read again
+

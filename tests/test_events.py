@@ -79,3 +79,9 @@ def test_room_event_never_raises(monkeypatch):
         raise RuntimeError("down")
     monkeypatch.setattr(game_api, "event", boom)
     main.room_event(main.Room(room_id="r3", quiz_id="q", quiz_data={}, creator_id=1), "played")
+
+
+def test_uni_prompt_shown_counted_once_a_day(bumps):
+    c = client(42)
+    c.post("/api/game/seen", json={"what": "uni_prompt"}); c.post("/api/game/seen", json={"what": "uni_prompt"})
+    assert bumps == [("game_event_bump", {"p_kind": "uni_prompt_shown", "p_n": 1})]

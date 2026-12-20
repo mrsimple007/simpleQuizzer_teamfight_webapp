@@ -137,7 +137,7 @@ def mistake_fixed_later(user_id: int) -> None:
 
 # ── counts for the owner's /app_stats (game_events_simplequiz: no user ids) ───────────
 
-SEEN_KINDS = {"rating": "rating_open"}     # what the app may report as opened
+SEEN_KINDS = {"rating": "rating_open", "uni_prompt": "uni_prompt_shown"}     # what the app may report as opened
 _seen: Dict[str, Any] = {"day": set()}
 _event_warned = False
 

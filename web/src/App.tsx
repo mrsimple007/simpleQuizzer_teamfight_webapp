@@ -17,7 +17,7 @@ import Avtotest from "./screens/Avtotest";
 import Premium from "./screens/Premium";
 import Profile from "./screens/Profile";
 import Flashcards from "./screens/Flashcards";
-import { OtmUni } from "./screens/Otm";
+import { OtmUni, UniPrompt } from "./screens/Otm";
 import Rating from "./screens/Rating";
 import Daily from "./screens/Daily";
 
@@ -134,6 +134,7 @@ export default function App() {
       <nav className="tabbar" aria-label="Asosiy">
         {nav}
       </nav>
+      <UniPrompt off={route.name === "rating" && !!route.join} />
       <ToastHost />
     </div>
   );

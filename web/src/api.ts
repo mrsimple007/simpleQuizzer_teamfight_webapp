@@ -167,7 +167,7 @@ export const api = {
   boardAvatars: () => call<{ items: Record<string, string> }>("GET", "/game/avatars"),
   otmAvatars: (id: number) => call<{ items: Record<string, string> }>("GET", `/game/otm/${id}/avatars`),
   // 📈 counts for the owner's /app_stats (once a day per user on the server; no answer needed)
-  seen: (what: "rating") => call<{ ok: true }>("POST", "/game/seen", { what }),
+  seen: (what: "rating" | "uni_prompt") => call<{ ok: true }>("POST", "/game/seen", { what }),
   privacy: (hidden: boolean) => call<{ hidden: boolean }>("POST", "/game/privacy", { hidden }),
   wearFrame: (frame: number) => call<{ ok: true; frame: number }>("POST", "/game/frame", { frame }),
   universities: () => call<{ items: University[] }>("GET", "/game/universities"),

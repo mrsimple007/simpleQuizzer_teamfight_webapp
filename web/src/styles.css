@@ -1047,3 +1047,7 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
   .otm-step.pl .sparks, .otm-invite::after { display: none; }
   .uni-podium .otm-step.pl.p1 .uni-lift, .otm-invite .mega { animation: none; }
 }
+
+/* 🏛 the app asks for the university by itself (UniPrompt) */
+.otm-picker .otm-picker-why { margin: -4px 0 10px; text-align: center; color: var(--text2); font-size: 14.5px; line-height: 1.45; text-wrap: pretty; }
+.otm-picker > .btn-secondary { width: 100%; margin-top: 8px; }

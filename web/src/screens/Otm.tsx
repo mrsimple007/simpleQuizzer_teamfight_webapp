@@ -8,7 +8,7 @@ import { t, shortDate, money, type TKey } from "../i18n";
 import { go } from "../router";
 import { BOT_USERNAME, confirmDialog, haptic, openTelegram } from "../tg";
 import { Icon, Spinner, toast } from "../ui";
-import { BallMeter, CountUp, GameAvatar, MoveChip, PlayerSheet, initial, patchGame, reloadGame, shownName } from "../game";
+import { BallMeter, CountUp, GameAvatar, MoveChip, PlayerSheet, initial, patchGame, reloadGame, shownName, useGame } from "../game";
 
 const KINDS = ["Davlat", "Xususiy", "Filial", "Boshqa"] as const;
 const CHANGE_DAYS = 30;
@@ -236,9 +236,10 @@ function UniRow({ u, i, max, mine }: { u: OtmRow; i: number; max: number; mine: 
 
 // ── picker: search, grouped by kind ──
 
-export function UniPicker({ current, onClose, onSaved, suggest }: {
+export function UniPicker({ current, onClose, onSaved, suggest, intro }: {
   current: number | null; onClose: () => void; onSaved: (id: number) => void;
   suggest?: number;                     // a friend's university (their invite): shown first
+  intro?: boolean;                      // the app asked by itself (UniPrompt): say why, offer "later"
 }) {
   const [items, setItems] = useState<University[] | null>(null);
   const [q, setQ] = useState("");
@@ -283,9 +284,10 @@ export function UniPicker({ current, onClose, onSaved, suggest }: {
       <div className="sheet otm-picker" onClick={(e) => e.stopPropagation()}>
         <span className="grab" aria-hidden="true" />
         <h2>{t("gOtmPick")}</h2>
+        {intro && <p className="otm-picker-why">{t("uniPromptWhy")}</p>}
         <label className="lib-search">
           <span className="muted"><Icon name="search" size={18} /></span>
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("gOtmSearch")} aria-label={t("gOtmSearch")} autoFocus />
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("gOtmSearch")} aria-label={t("gOtmSearch")} autoFocus={!intro} />
           {q && <button type="button" className="clear" aria-label={t("close")} onClick={() => setQ("")}><Icon name="x" size={14} /></button>}
         </label>
         <div className="otm-picker-list">
@@ -308,8 +310,55 @@ export function UniPicker({ current, onClose, onSaved, suggest }: {
           ))}
         </div>
         <p className="note">{t("gOtmPickNote", { n: CHANGE_DAYS })}</p>
+        {intro && <button className="btn btn-secondary" onClick={onClose}>{t("later")}</button>}
       </div>
     </div>
+  );
+}
+
+// ── 🏛 "choose your university": asked by the app itself (owner, 2026-12-20) ──
+// Users with no university get the picker about a second after opening, never on top of
+// another sheet (the daily gift opens first; the picker waits until it is closed). Skipped: asked again after 3 days, 3 times at most (per device).
+const PROMPT_KEY = "uni_prompt";
+const PROMPT_EVERY_MS = 3 * 86_400_000;
+const PROMPT_MAX = 3;
+
+export function promptDue(now = Date.now()): boolean {
+  try {
+    const s = JSON.parse(localStorage.getItem(PROMPT_KEY) || "{}") as { n?: number; at?: number };
+    return (s.n || 0) < PROMPT_MAX && now - (s.at || 0) >= PROMPT_EVERY_MS;
+  } catch {
+    return false;                         // storage blocked: don't nag on every open
+  }
+}
+
+function promptShown() {
+  try {
+    const s = JSON.parse(localStorage.getItem(PROMPT_KEY) || "{}") as { n?: number };
+    localStorage.setItem(PROMPT_KEY, JSON.stringify({ n: (s.n || 0) + 1, at: Date.now() }));
+  } catch { /* storage blocked */ }
+}
+
+export function UniPrompt({ off }: { off?: boolean }) {
+  const g = useGame();
+  const [open, setOpen] = useState(false);
+  const ready = !off && !!g && !!g.phase2 && !g.university_id;     // other sheets (the 🎁 gift) go first: see below
+  useEffect(() => {
+    if (!ready || open || !promptDue()) return;
+    // wait until no other sheet (the gift, a dialog) is open, then ask once
+    const id = window.setInterval(() => {
+      if (document.querySelector(".sheet-wrap")) return;
+      window.clearInterval(id);
+      promptShown();
+      api.seen("uni_prompt").catch(() => {});
+      setOpen(true);
+    }, 900);
+    return () => window.clearInterval(id);
+  }, [ready]);
+  if (!open) return null;
+  return (
+    <UniPicker current={null} intro onClose={() => setOpen(false)}
+      onSaved={(id) => { setOpen(false); patchGame({ university_id: id }); reloadGame(); }} />
   );
 }
 

@@ -57,6 +57,7 @@ export default function Rating({ me, tab }: { me: Me; tab?: RatingTab }) {
       .catch((e: ApiError) => setOtmErr(e.status === 404 ? t("gOtmOff") : e.status === 0 ? t("offline") : t("loadError")));
   };
   useEffect(loadBoard, []);
+  useEffect(() => { api.seen("rating").catch(() => {}); }, []);
   useEffect(() => { if (p2) loadOtm(); }, [p2]);
 
   // No segment in the link: universities first when they exist, otherwise players.

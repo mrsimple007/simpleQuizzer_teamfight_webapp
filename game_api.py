@@ -135,6 +135,40 @@ def mistake_fixed_later(user_id: int) -> None:
         "p_counters": {"fixed": 1}}), "fixed")
 
 
+# ── counts for the owner's /app_stats (game_events_simplequiz: no user ids) ───────────
+
+SEEN_KINDS = {"rating": "rating_open"}     # what the app may report as opened
+_seen: Dict[str, Any] = {"day": set()}
+_event_warned = False
+
+
+def event(kind: str, n: int = 1) -> None:
+    """Fire-and-forget: add n to today's count of kind. Logs one warning per process at most
+    (the 2026-12-22_game_stats.sql migration may not be run yet)."""
+    async def bump():
+        global _event_warned
+        try:
+            await _rpc("game_event_bump", {"p_kind": kind, "p_n": int(n)})
+        except Exception as e:
+            if not _event_warned:
+                _event_warned = True
+                logger.warning(f"[GAME] game_event_bump failed: {type(e).__name__}")
+    _later(bump, f"event {kind}")
+
+
+def seen_once(user_id: int, kind: str) -> bool:
+    """True the first time today this user reports kind (kept in memory: a restart may count
+    someone twice, which is fine for counts)."""
+    day = prof.today_tashkent().isoformat()
+    if _seen.get("on") != day:
+        _seen["on"], _seen["day"] = day, set()
+    key = (user_id, kind)
+    if key in _seen["day"] or len(_seen["day"]) > 200000:
+        return False
+    _seen["day"].add(key)
+    return True
+
+
 def app_opened(user_id: int) -> None:
     """Counted from /api/me, at most every APP_OPEN_EVERY seconds per user."""
     if not enabled():
@@ -174,6 +208,10 @@ class BuyBody(BaseModel):
 
 class FrameBody(BaseModel):
     frame: int = Field(ge=0, le=30)
+
+
+class SeenBody(BaseModel):
+    what: str = Field(max_length=16)
 
 
 class HiddenBody(BaseModel):
@@ -344,6 +382,17 @@ def build_router(current_user: Callable) -> APIRouter:
         _guard()
         hidden = await _rpc("game_set_hidden", {"p_user_id": user["id"], "p_hidden": body.hidden})
         return {"hidden": bool(hidden)}
+
+    @router.post("/seen")
+    async def seen(body: SeenBody, user: Dict = Depends(current_user)):
+        """The app reports a screen opened (only SEEN_KINDS); counted once a day per user."""
+        _guard()
+        kind = SEEN_KINDS.get(body.what)
+        if not kind:
+            raise HTTPException(400, "Unknown screen")
+        if seen_once(int(user["id"]), kind):
+            event(kind)
+        return {"ok": True}
 
     @router.get("/avatars")
     async def board_avatars(user: Dict = Depends(current_user)):

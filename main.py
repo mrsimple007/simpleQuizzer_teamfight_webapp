@@ -361,6 +361,14 @@ async def cleanup_expired_rooms():
 ROOM_MODES = ("team", "duel")
 
 
+def room_event(room: "Room", what: str) -> None:
+    """Count for /app_stats: duel_<what> or battle_<what> (no ids). Never raises."""
+    try:
+        game_api.event(f"{'duel' if room.mode == 'duel' else 'battle'}_{what}")
+    except Exception as e:
+        logger.warning(f"room_event failed: {type(e).__name__}")
+
+
 class CreateRoomRequest(BaseModel):
     quiz_id: str
     quiz_data: dict
@@ -384,6 +392,7 @@ async def create_room(request: CreateRoomRequest,
     room.add_default_teams()
     rooms[room_id] = room
     save_rooms_to_disk()
+    room_event(room, "room_bot")
 
     return {"room_id": room_id, "web_app_url": f"{PUBLIC_URL}?room={room_id}"}
 
@@ -411,6 +420,7 @@ async def create_battle_from_app(body: AppBattleRequest, user: dict = Depends(ap
     room.add_default_teams()
     rooms[room_id] = room
     save_rooms_to_disk()
+    room_event(room, "room_app")
     return {"room_id": room_id}
 
 
@@ -641,6 +651,7 @@ async def run_quiz(room_id: str):
     if room is None:
         return
     room.state = "playing"
+    room_event(room, "started")
     questions = room.quiz_data.get("questions", [])
     quiz_time = room.quiz_data.get("quiz_time", 30)
 
@@ -698,6 +709,8 @@ async def finish_quiz(room_id: str):
         return
     room = rooms[room_id]
     room.state = "finished"
+    if len(room.players) >= 2:
+        room_event(room, "played")
 
     team_scores = {tid: 0 for tid in room.teams}
     for player in room.players.values():

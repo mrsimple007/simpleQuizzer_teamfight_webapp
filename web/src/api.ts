@@ -47,6 +47,8 @@ export type Otm = {
   mine: (University & { rank: number | null; score: number; members: number; set_at: string | null }) | null;
   // 🏆 this month's leaders (weekly board, monthly winners); null before the 2026-12-23 migration
   month?: { top: (University & { rank: number; score: number })[]; ends: string } | null;
+  // friends who opened the bot from my link (+5 ⭐ each) / also picked my university (+50 ball each)
+  invites?: { joined: number; picked: number } | null;
 };
 export type UniRequest = { name: string; short?: string | null; region: string; kind: "Davlat" | "Xususiy" | "Filial" | "Boshqa" };
 export type OtmStudent = { pos: number; rank: number; first_name: string; ball: number; is_me: boolean; level: number; frame: number; can_open: boolean };

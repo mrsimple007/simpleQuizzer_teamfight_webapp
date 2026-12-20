@@ -107,6 +107,34 @@ def test_otm_board_and_mine(client):
     assert r["ball_cap"] == 300
 
 
+def test_otm_invite_counts(client, monkeypatch):
+    client.tables["otm_invites_simplequiz"] = [{"rewarded_at": None}, {"rewarded_at": "2026-12-20T10:00:00Z"},
+                                                {"rewarded_at": None}]
+    assert client.get("/api/game/otm").json()["invites"] == {"joined": 3, "picked": 1}
+    q = [e for e in client.log if e[0] == "otm_invites_simplequiz"]
+    assert ("otm_invites_simplequiz", "eq", ("inviter_id", 42), {}) in q            # only my own invites
+
+    def broken():
+        raise RuntimeError("down")
+    monkeypatch.setattr(lib, "_sb", broken)
+    game2_api._board["at"] = 0.0
+    monkeypatch.setattr(game2_api, "otm_board", lambda: _async([]))
+    assert client.get("/api/game/otm").json()["invites"] is None                    # unreadable: card shows the rule
+
+
+def test_otm_invite_counts_need_a_university(client, monkeypatch):
+    async def no_uni(uid):
+        return {}
+    monkeypatch.setattr(game_api, "_profile_row", no_uni)
+    r = client.get("/api/game/otm").json()
+    assert r["mine"] is None and r["invites"] is None
+    assert not [e for e in client.log if e[0] == "otm_invites_simplequiz"]
+
+
+async def _async(v):
+    return v
+
+
 def test_otm_board_is_cached(client):
     client.get("/api/game/otm"); client.get("/api/game/otm")
     assert sum(1 for n, _ in client.calls if n == "otm_week_board") == 1

@@ -105,6 +105,19 @@ INVITE_DONE = {
 }
 
 
+async def my_invites(uid: int) -> Optional[Dict]:
+    """Friends who opened the bot from this user's link (joined, +5 ⭐ each) and how many of
+    them also picked the university (picked, +50 ball each). None if it can't be read."""
+    try:
+        r = await lib._run(lambda: lib._sb().table("otm_invites_simplequiz").select("rewarded_at")
+                           .eq("inviter_id", int(uid)).limit(1000).execute())
+    except Exception as e:
+        logger.warning(f"[GAME2] invites count failed: {type(e).__name__}")
+        return None
+    rows = r.data or []
+    return {"joined": len(rows), "picked": sum(1 for x in rows if x.get("rewarded_at"))}
+
+
 async def notify_inviter(token: Optional[str], inviter: int, friend: str, uni: str, ball: int) -> None:
     """Tell the inviter (their language, the friend's first name only). Never raises; logs the type only."""
     if not token:
@@ -287,6 +300,7 @@ def build_router(current_user: Callable) -> APIRouter:
             "mine": mine,
             "ball_today": int(counts.get("b_total") or 0), "ball_cap": game.BALL_TOTAL_CAP,
             "month": ({"top": top, "ends": month_end(today)} if (top := await otm_month_top()) is not None else None),
+            "invites": await my_invites(uid) if mine else None,
         }
 
     @router.get("/otm/{uni_id}")

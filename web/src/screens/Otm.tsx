@@ -198,8 +198,16 @@ export function OtmInvite({ data }: { data?: Data }) {
       <div className="txt">
         <b>{t("inviteTitle", { uni })}</b>
         <span>{line}</span>
-        <span className="gain"><i>+50</i> {t("inviteYou")} · <i>+20</i> {t("inviteFriend")}</span>
       </div>
+      <ol className="inv-steps">
+        <li><span>{t("inviteStep1")}</span><i>{t("inviteStep1Gain")}</i></li>
+        <li><span>{t("inviteStep2")}</span><i>{t("inviteStep2Gain")}</i></li>
+      </ol>
+      <span className="note">
+        {d.invites && d.invites.joined > 0
+          ? t("inviteCounts", { n: d.invites.joined, m: d.invites.picked })
+          : t("inviteNewOnly")}
+      </span>
       <button className="btn btn-primary" onClick={() => shareUni(mine)}>{t("inviteBtn")}</button>
     </section>
   );

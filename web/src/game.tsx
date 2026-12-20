@@ -233,7 +233,6 @@ export function GameBar({ g, onOpen, onGift }: { g: GameState; onOpen: () => voi
 
 export function GiftSheet({ g, onClose }: { g: GameState; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
-  const [got, setGot] = useState<{ stars: number; freeze: number } | null>(null);
   const step = g.gift.step;          // the day that opens now (1..7)
 
   useEffect(() => {
@@ -247,9 +246,11 @@ export function GiftSheet({ g, onClose }: { g: GameState; onClose: () => void })
     try {
       const r = await api.gift();
       if (r.claimed) {
+        // one screen only (owner, 2026-12-20): close at once, say what was added in a toast
         haptic.ok();
-        setGot({ stars: r.stars_added, freeze: r.freeze_added });
         patchGame({ stars: r.stars, freezes: r.freezes, gift: { ...g.gift, claimed_today: true, step: r.step } });
+        toast(t("gGiftGot", { n: r.stars_added }) + (r.freeze_added ? " · 🧊" : "") + ". " + t("gGiftBack"), "ok");
+        onClose();
       } else {
         patchGame({ gift: { ...g.gift, claimed_today: true } });
         onClose();
@@ -265,15 +266,13 @@ export function GiftSheet({ g, onClose }: { g: GameState; onClose: () => void })
     <div className="sheet-wrap" role="dialog" aria-modal="true" aria-labelledby="gift-title" onClick={onClose}>
       <div className="sheet gift" onClick={(e) => e.stopPropagation()}>
         <span className="grab" aria-hidden="true" />
-        <div className="gift-box" aria-hidden="true">{got ? "✨" : "🎁"}</div>
-        <h2 id="gift-title">{got ? t("gGiftGot", { n: got.stars }) : t("gGiftTitle")}</h2>
-        <p className="dim" style={{ textAlign: "center" }}>
-          {got ? (got.freeze ? t("gGiftFreeze") : t("gGiftBack")) : t("gGiftSub")}
-        </p>
+        <div className="gift-box" aria-hidden="true">🎁</div>
+        <h2 id="gift-title">{t("gGiftTitle")}</h2>
+        <p className="dim" style={{ textAlign: "center" }}>{t("gGiftSub")}</p>
         <ol className="gift-days">
           {g.gift.rewards.map((n, i) => {
             const day = i + 1;
-            const state = day < step || (got && day === step) ? "done" : day === step ? "now" : "next";
+            const state = day < step ? "done" : day === step ? "now" : "next";
             return (
               <li key={day} data-state={state} className={day === 7 ? "big" : ""}>
                 <span className="d">{t("gDayN", { n: day })}</span>
@@ -283,13 +282,9 @@ export function GiftSheet({ g, onClose }: { g: GameState; onClose: () => void })
             );
           })}
         </ol>
-        {got ? (
-          <button className="btn btn-primary press" onClick={onClose}>{t("gGreat")}</button>
-        ) : (
-          <button className="btn btn-primary press" onClick={claim} disabled={busy}>
-            {busy ? <Spinner /> : t("gClaim", { n: g.gift.rewards[step - 1] ?? 0 })}
-          </button>
-        )}
+        <button className="btn btn-primary press" onClick={claim} disabled={busy}>
+          {busy ? <Spinner /> : t("gClaim", { n: g.gift.rewards[step - 1] ?? 0 })}
+        </button>
       </div>
     </div>
   );

@@ -561,6 +561,13 @@ a { color: inherit; text-decoration: none; }
 .lb-row .r.medal { font-size: 22px; }
 .lb-row .who { flex: 1; min-width: 0; font-weight: 800; }
 .lb-row .sc { font-size: 14px; font-weight: 900; color: var(--green); }
+.lb-row .sc { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; line-height: 1.15; }
+.rt-today { display: inline-block; font-size: 11.5px; font-weight: 900; color: var(--green); white-space: nowrap;
+  padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--green) 16%, transparent);
+  animation: rt-today-in 420ms var(--ease) backwards; }
+.rt-chips { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; max-width: 100%; }
+@keyframes rt-today-in { from { opacity: 0; transform: translateY(4px) scale(0.85); } }
+@media (prefers-reduced-motion: reduce) { .rt-today { animation: none; } }
 .lb-gap { text-align: center; color: var(--text3); font-weight: 900; letter-spacing: 4px; }
 
 /* 🃏 Flashcards */

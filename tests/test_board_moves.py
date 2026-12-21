@@ -62,3 +62,58 @@ def test_missing_function_means_no_arrows(monkeypatch, caplog):
     assert asyncio.run(game_api.board_moves(ROWS)) is None
     assert asyncio.run(game_api.board_moves(ROWS)) is None
     assert sum("game_board_moves" in r.getMessage() for r in caplog.records) == 1
+
+
+class _Q:
+    def __init__(self, data, log):
+        self.data, self.log = data, log
+
+    def __getattr__(self, name):
+        def call(*a, **k):
+            self.log.append((name, a))
+            return self
+        return call
+
+    def execute(self):
+        from types import SimpleNamespace
+        return SimpleNamespace(data=self.data)
+
+
+def _today_db(monkeypatch, data, log, fail=False):
+    import library_api as lib
+    from types import SimpleNamespace
+
+    async def run(fn):
+        return fn()
+
+    def sb():
+        if fail:
+            raise RuntimeError("down")
+        return SimpleNamespace(table=lambda t: (log.append(("table", t)), _Q(data, log))[1])
+    monkeypatch.setattr(lib, "_run", run)
+    monkeypatch.setattr(lib, "_sb", sb)
+    monkeypatch.setattr(prof, "today_tashkent", lambda: MONDAY)
+    game_api._today.update(day=None, at=0.0, vals={})
+
+
+def test_today_gain_on_rows(monkeypatch):
+    log = []
+    _today_db(monkeypatch, [{"user_id": 30, "correct": 4}, {"user_id": 20, "correct": 0}], log)
+    today = asyncio.run(game_api.board_today(ROWS))
+    assert today == {30: 4, 10: 0, 20: 0, 40: 0}
+    assert ("eq", ("day", "2026-12-21")) in log and ("table", "activity_days_simplequiz") in log
+    rows = game_api.board_view(ROWS, None, today)
+    assert rows[0]["today"] == 4 and all("today" not in r for r in rows[1:])
+    assert all("user_id" not in r for r in rows)
+    n = len(log)
+    asyncio.run(game_api.board_today(ROWS))                      # cached for a minute
+    assert len(log) == n
+
+
+def test_today_gain_never_above_total_and_never_raises(monkeypatch):
+    _today_db(monkeypatch, [{"user_id": 40, "correct": 50}], [])
+    rows = game_api.board_view(ROWS, None, asyncio.run(game_api.board_today(ROWS)))
+    assert rows[3]["today"] == 1                                  # the week total is 1
+    _today_db(monkeypatch, [], [], fail=True)
+    assert asyncio.run(game_api.board_today(ROWS)) == {}
+    assert all("today" not in r for r in game_api.board_view(ROWS, None, {}))

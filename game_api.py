@@ -284,11 +284,41 @@ async def board_moves(rows: List[Dict]) -> Optional[Dict[int, Optional[int]]]:
     return {i: known.get(i) for i in ids}
 
 
-def board_view(rows: List[Dict], prev: Optional[Dict[int, Optional[int]]] = None) -> List[Dict]:
+# "+N bugun": right answers each player added today (their activity_days row for today), so the
+# board shows who is climbing. Kept 60 s: it moves with every answer, the board is opened a lot.
+_today: Dict[str, Any] = {"day": None, "at": 0.0, "vals": {}}
+TODAY_TTL = 60
+
+
+async def board_today(rows: List[Dict]) -> Dict[int, int]:
+    """{user_id: right answers today} for the rows (0 if none). {} if it can't be read."""
+    today = prof.today_tashkent()
+    ids = [int(r["user_id"]) for r in rows if r.get("user_id") is not None]
+    fresh = _today["day"] == today and time.time() - float(_today["at"]) < TODAY_TTL
+    if not fresh or len(_today["vals"]) > PREV_CACHE_MAX:
+        _today.update(day=today, at=time.time(), vals={})
+    vals: Dict[int, int] = _today["vals"]
+    missing = [i for i in ids if i not in vals][:200]
+    if missing:
+        try:
+            r = await lib._run(lambda: lib._sb().table("activity_days_simplequiz").select("user_id,correct")
+                               .eq("day", today.isoformat()).in_("user_id", missing).execute())
+        except Exception as e:
+            logger.warning(f"[GAME] today's answers unavailable: {type(e).__name__}")
+            return {}
+        got = {int(x["user_id"]): int(x.get("correct") or 0) for x in (r.data or [])}
+        for i in missing:
+            vals[i] = got.get(i, 0)
+    return {i: vals.get(i, 0) for i in ids}
+
+
+def board_view(rows: List[Dict], prev: Optional[Dict[int, Optional[int]]] = None,
+               today: Optional[Dict[int, int]] = None) -> List[Dict]:
     """What the app may see: rank, first name, score, level, frame, and whether a card opens.
     `pos` is the row's place in this list; the card route checks it against the name.
     With `prev` (board_moves): `move` = places gained since yesterday (negative: lost),
-    `new` = not on the board yesterday. Never the user id."""
+    `new` = not on the board yesterday. With `today` (board_today): `today` = right answers
+    added today, when above 0. Never the user id."""
     out = []
     for pos, r in enumerate(rows):
         me = bool(r.get("is_me"))
@@ -302,6 +332,8 @@ def board_view(rows: List[Dict], prev: Optional[Dict[int, Optional[int]]] = None
                 row["new"] = True
             else:
                 row["move"] = before - row["rank"]
+        if today and r.get("user_id") is not None and today.get(int(r["user_id"]), 0) > 0:
+            row["today"] = min(int(today[int(r["user_id"])]), row["correct"])
         out.append(row)
     return out
 

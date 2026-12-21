@@ -3,10 +3,10 @@
 // go to the user's university. A question 3 people report as wrong stops counting.
 // Reuses the player's look (.pl-*, .opt, .explain); its own bits are .dl-* in styles.css.
 import { useEffect, useState } from "react";
-import { api, ApiError, type Daily as Data, type DailyPast } from "../api";
+import { api, ApiError, type Daily as Data, type DailyPast, type DailyRival } from "../api";
 import { t } from "../i18n";
 import { go } from "../router";
-import { confirmDialog, haptic } from "../tg";
+import { BOT_USERNAME, confirmDialog, haptic, openTelegram } from "../tg";
 import { Icon, Spinner, toast } from "../ui";
 import { BallMeter, reloadGame, useGame } from "../game";
 import { OtmInvite } from "./Otm";
@@ -80,6 +80,7 @@ export default function Daily() {
           </div>
           <p>{t("gDailyTomorrow")}</p>
         </section>
+        <Rival right={right} total={qs.length} />
         {g && g.ball_cap != null && <BallMeter today={g.ball_today || 0} cap={g.ball_cap} />}
         <OtmInvite />
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -204,5 +205,63 @@ export default function Daily() {
         </button>
       </footer>
     </div>
+  );
+}
+
+// ── ⚔️ Kunlik 10 duel: the same 10 questions for everyone, so any finished player is a rival ──
+
+/** Telegram's share sheet with "beat my score on today's 10" (t.me/<bot>?start=kd_<me>). */
+async function challenge(right: number, total: number) {
+  haptic.select();
+  try {
+    const { start } = await api.dailyChallenge();
+    const link = `https://t.me/${BOT_USERNAME}?start=${start}`;
+    openTelegram(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(t("kdShare", { right, total }))}`);
+  } catch (e) {
+    toast((e as ApiError).status === 0 ? t("offline") : t("loadError"), "bad");
+  }
+}
+
+/** After finishing: me against the friend who challenged me, or a random player who finished today. */
+function Rival({ right, total }: { right: number; total: number }) {
+  const [r, setR] = useState<DailyRival | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const load = () => {
+    setBusy(true);
+    api.dailyRival().then((x) => setR(x.rival)).catch(() => setR(null)).finally(() => setBusy(false));
+  };
+  useEffect(load, []);
+  const res = !r ? null : right > r.right ? "won" : right < r.right ? "lost" : "draw";
+  return (
+    <section className={`kd ${res || "none"}`}>
+      <header>
+        <span aria-hidden="true">⚔️</span>
+        <b>{r ? t(r.kind === "friend" ? "kdFriend" : "kdRandom") : t("kdTitle")}</b>
+      </header>
+      {r === undefined ? <div className="kd-wait"><Spinner /></div> : r && (
+        <>
+          <div className="kd-vs">
+            <div className={`kd-side me${res === "won" ? " win" : ""}`}>
+              <span className="who">{t("kdYou")}</span>
+              <span className="sc num">{right}<i>/{total}</i></span>
+            </div>
+            <span className="kd-mid" aria-hidden="true">VS</span>
+            <div className={`kd-side${res === "lost" ? " win" : ""}`}>
+              <span className="who">{r.name}</span>
+              {r.uni && <span className="uni">{r.uni}</span>}
+              <span className="sc num">{r.right}<i>/{r.total}</i></span>
+            </div>
+          </div>
+          <p className="kd-res">{t(res === "won" ? "kdWon" : res === "lost" ? (r.kind === "friend" ? "kdLostFriend" : "kdLost") : "kdDraw", { name: r.name })}</p>
+        </>
+      )}
+      {r === null && <p className="kd-res">{t("kdNobody")}</p>}
+      <div className="kd-btns">
+        <button className="btn btn-primary btn-block" onClick={() => challenge(right, total)}>⚔️ {t("kdChallenge")}</button>
+        {r && r.kind === "random" && (
+          <button className="btn btn-secondary btn-block" disabled={busy} onClick={() => { haptic.select(); load(); }}>🎲 {t("kdAnother")}</button>
+        )}
+      </div>
+    </section>
   );
 }

@@ -525,3 +525,105 @@ def test_board_ranked_first_and_no_place_without_ball(client, monkeypatch):
     board[0] = {**BOARD[0], "rank": 1, "score": 0}
     game2_api._board["at"] = 0.0
     assert client.get("/api/game/otm").json()["mine"]["rank"] is None        # 0 ball: no place, not "1"
+
+
+# ── ⚔️ Kunlik 10 duel ──
+
+def test_daily_uses_challenge_language_before_first_answer(client, monkeypatch):
+    real = game_api._rpc
+
+    async def rpc(name, params):
+        if name == "daily_challenge_lang":
+            client.calls.append((name, params))
+            return "uz"
+        return await real(name, params)
+    monkeypatch.setattr(game_api, "_rpc", rpc)
+    monkeypatch.setattr(game2_api, "user_lang", lambda uid: (_ for _ in ()).throw(AssertionError("not needed")))
+    r = client.get("/api/game/daily").json()
+    assert r["lang"] == "uz" and ("daily_challenge_lang", {"p_user_id": 42}) in client.calls
+
+
+def test_daily_challenge_lang_missing_migration_falls_back(monkeypatch):
+    async def rpc(name, params):
+        raise RuntimeError("function does not exist")
+    monkeypatch.setattr(game_api, "_rpc", rpc)
+    assert asyncio.run(game2_api.challenge_lang(42)) is None
+
+
+def test_daily_rival_needs_play_and_hides_ids(client, monkeypatch):
+    real = game_api._rpc
+    assert client.get("/api/game/daily/rival").json() == {"rival": None}       # not played today
+
+    async def rpc(name, params):
+        if name == "daily_rival":
+            client.calls.append((name, params))
+            return {"kind": "friend", "name": "Aziza", "uni": "TDIU", "right": 9, "total": 10, "user_id": 777}
+        return await real(name, params)
+    monkeypatch.setattr(game_api, "_rpc", rpc)
+    client.tables["daily_answers_simplequiz"] = [{"lang": "ru"}]
+    r = client.get("/api/game/daily/rival").json()
+    assert r == {"rival": {"kind": "friend", "name": "Aziza", "uni": "TDIU", "right": 9, "total": 10}}
+    assert ("daily_rival", {"p_user_id": 42, "p_lang": "ru"}) in client.calls
+
+
+def test_daily_rival_rpc_error_is_none(client, monkeypatch):
+    async def rpc(name, params):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(game_api, "_rpc", rpc)
+    client.tables["daily_answers_simplequiz"] = [{"lang": "uz"}]
+    assert client.get("/api/game/daily/rival").json() == {"rival": None}
+
+
+def test_daily_challenge_link(client):
+    assert client.post("/api/game/daily/challenge").json() == {"start": "kd_42"}
+
+
+def test_last_answer_notifies_challenger(client, monkeypatch):
+    real = game_api._rpc
+    seen = []
+
+    async def rpc(name, params):
+        if name == "game_daily_answer":
+            return {"ok": True, "correct": True, "answer": 1, "counted": True, "ball_added": 30,
+                    "answered": params["p_idx"] + 1, "right": 9, "total": 10}
+        return await real(name, params)
+    monkeypatch.setattr(game_api, "_rpc", rpc)
+    monkeypatch.setattr(game_api, "_later", lambda fn, what: seen.append(what))
+    client.post("/api/game/daily/answer", json={"lang": "uz", "idx": 9, "choice": 1})
+    assert seen == ["daily duel notice"]
+    seen.clear()
+    client.post("/api/game/daily/answer", json={"lang": "uz", "idx": 4, "choice": 1})   # answered 5 of 10
+    assert seen == []
+
+
+def test_notify_daily_duel_sends_once_in_inviter_language(monkeypatch):
+    sent = []
+
+    async def rpc(name, params):
+        if name == "daily_challenge_done":
+            return {"inviter_id": 7, "name": "<Bek>", "friend_right": 9, "inviter_right": 8, "total": 10}
+        return None
+
+    class Client:
+        def __init__(self, **k): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, url, json): sent.append(json)
+    import httpx
+    monkeypatch.setattr(httpx, "AsyncClient", Client)
+    monkeypatch.setattr(game_api, "_rpc", rpc)
+    monkeypatch.setattr(game_api, "event", lambda *a, **k: None)
+
+    async def lang(uid):
+        return "ru"
+    monkeypatch.setattr(game2_api, "user_lang", lang)
+    asyncio.run(game2_api.notify_daily_duel("TOKEN_PLACEHOLDER", 42))
+    assert sent and sent[0]["chat_id"] == 7 and "победа за &lt;Bek&gt;" in sent[0]["text"] and "9/10" in sent[0]["text"]
+
+
+def test_duel_done_text_outcomes():
+    base = {"name": "Ali", "total": 10}
+    assert "siz yutdingiz" in game2_api.duel_done_text("uz", {**base, "inviter_right": 9, "friend_right": 5})
+    assert "durang" in game2_api.duel_done_text("uz", {**base, "inviter_right": 5, "friend_right": 5})
+    assert "Ali won" in game2_api.duel_done_text("en", {**base, "inviter_right": 1, "friend_right": 5})
+    assert "siz yutdingiz" in game2_api.duel_done_text("xx", {**base, "inviter_right": 9, "friend_right": 5})

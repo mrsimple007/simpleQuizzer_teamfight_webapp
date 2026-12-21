@@ -44,9 +44,10 @@ export function weekRange(start: string): string {
 
 /** 🏛 The university board inside the Reyting tab: my university, today's ball, Kunlik 10,
  *  how to earn ball, the podium and the list. `data` comes from the tab (one request). */
-export function OtmPanel({ data, onChanged, join, req }: { data: Data; onChanged: () => void; join?: number; req?: boolean }) {
-  // a friend's invite (otmjoin_<id>): open the picker on that university, unless it's already mine
-  const [picking, setPicking] = useState(() => !!join && join !== data.mine?.id);
+export function OtmPanel({ data, onChanged, join, req, openPicker }: { data: Data; onChanged: () => void; join?: number; req?: boolean; openPicker?: boolean }) {
+  // a friend's invite (otmjoin_<id>): open the picker on that university, unless it's already mine;
+  // the bot's "Universitetni tanlash" (otmpick): open it when I have none
+  const [picking, setPicking] = useState(() => (!!join && join !== data.mine?.id) || (!!openPicker && !data.mine));
   const [showZero, setShowZero] = useState(false);
   const lock = nextChange(data.mine?.set_at ?? null);
   const ranked = data.board.filter((b) => b.score > 0);     // universities with no ball this week are collapsed

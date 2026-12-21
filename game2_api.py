@@ -172,6 +172,57 @@ async def notify_inviter(token: Optional[str], inviter: int, friend: str, uni: s
         logger.warning(f"[GAME2] invite notice failed: {type(e).__name__}")
 
 
+DUEL_DONE = {   # ⚔️ Kunlik 10 duel: the friend the user challenged finished the same 10 questions
+    "uz": {"won": "⚔️ {name} Kunlik 10 chaqiruvingizni qabul qildi: {f}/{t}. Siz: {m}/{t} — <b>siz yutdingiz!</b> 🏆",
+           "lost": "⚔️ {name} Kunlik 10 chaqiruvingizni qabul qildi: {f}/{t}. Siz: {m}/{t} — <b>{name} yutdi.</b> Ertaga qasos oling! 💪",
+           "draw": "⚔️ {name} Kunlik 10 chaqiruvingizni qabul qildi: {f}/{t}. Siz: {m}/{t} — <b>durang!</b> 🤝"},
+    "ru": {"won": "⚔️ {name} принял(а) ваш вызов в «Kunlik 10»: {f}/{t}. Вы: {m}/{t} — <b>вы победили!</b> 🏆",
+           "lost": "⚔️ {name} принял(а) ваш вызов в «Kunlik 10»: {f}/{t}. Вы: {m}/{t} — <b>победа за {name}.</b> Реванш завтра! 💪",
+           "draw": "⚔️ {name} принял(а) ваш вызов в «Kunlik 10»: {f}/{t}. Вы: {m}/{t} — <b>ничья!</b> 🤝"},
+    "en": {"won": "⚔️ {name} took your Kunlik 10 challenge: {f}/{t}. You: {m}/{t} — <b>you won!</b> 🏆",
+           "lost": "⚔️ {name} took your Kunlik 10 challenge: {f}/{t}. You: {m}/{t} — <b>{name} won.</b> Get revenge tomorrow! 💪",
+           "draw": "⚔️ {name} took your Kunlik 10 challenge: {f}/{t}. You: {m}/{t} — <b>a draw!</b> 🤝"},
+}
+
+
+def duel_done_text(lang: str, c: Dict) -> str:
+    import html as _html
+    mine, friend = int(c.get("inviter_right") or 0), int(c.get("friend_right") or 0)
+    how = "won" if mine > friend else "lost" if friend > mine else "draw"
+    texts = DUEL_DONE.get(lang, DUEL_DONE["uz"])
+    return texts[how].format(name=_html.escape(str(c.get("name") or "🙂")[:32]), f=friend, m=mine,
+                             t=int(c.get("total") or 10))
+
+
+async def notify_daily_duel(token: Optional[str], user_id: int) -> None:
+    """The friend finished today's set: tell whoever challenged them (once, daily_challenge_done)."""
+    c = await g._rpc("daily_challenge_done", {"p_user_id": user_id})
+    if not c or not c.get("inviter_id"):
+        return
+    g.event("kunlik_duel_done")
+    if not token:
+        return
+    import httpx
+    inviter = int(c["inviter_id"])
+    try:
+        text = duel_done_text(await user_lang(inviter), c)
+        async with httpx.AsyncClient(timeout=8) as cl:
+            await cl.post(f"https://api.telegram.org/bot{token}/sendMessage",
+                          json={"chat_id": inviter, "text": text, "parse_mode": "HTML"})
+    except Exception as e:
+        logger.warning(f"[GAME2] daily duel notice failed: {type(e).__name__}")
+
+
+async def challenge_lang(user_id: int) -> Optional[str]:
+    """The language of today's Kunlik 10 challenge, so a friend gets the same 10 questions.
+    None if there is none (or the 2026-12-29 migration is not run yet)."""
+    try:
+        lang = await g._rpc("daily_challenge_lang", {"p_user_id": user_id})
+    except Exception:
+        return None
+    return lang if lang in game.DAILY_LANGS else None
+
+
 def uni_view(u: Dict) -> Dict:
     return {"id": int(u.get("university_id") or u.get("id")), "name": str(u.get("name") or ""),
             "short": str(u.get("short") or ""), "region": str(u.get("region") or ""),
@@ -387,7 +438,7 @@ def build_router(current_user: Callable) -> APIRouter:
         _guard()
         uid = user["id"]
         today = prof.today_tashkent().isoformat()
-        lang = await today_lang(uid, today) or await user_lang(uid)
+        lang = await today_lang(uid, today) or await challenge_lang(uid) or await user_lang(uid)
         lang, qs = await daily_set(lang, today)
         if not qs:
             return {"day": today, "lang": lang, "questions": [], "answers": {}, "reported": []}
@@ -415,9 +466,38 @@ def build_router(current_user: Callable) -> APIRouter:
                                                "p_choice": body.choice, "p_min_gap_ms": game.DAILY_MIN_GAP_MS}) or {}
         if not r.get("ok"):
             raise HTTPException(409, r.get("reason") or "failed")
+        if int(r["answered"]) >= int(r["total"]) > 0:      # finished: a friend who challenged them hears the result
+            g._later(lambda: notify_daily_duel(user.get("_bot_token"), user["id"]), "daily duel notice")
         return {"correct": bool(r["correct"]), "answer": int(r["answer"]), "explanation": r.get("explanation") or None,
                 "counted": bool(r["counted"]), "ball_added": int(r.get("ball_added") or 0),
                 "answered": int(r["answered"]), "right": int(r["right"]), "total": int(r["total"])}
+
+    @router.get("/daily/rival")
+    async def daily_rival(user: Dict = Depends(current_user)):
+        """⚔️ After today's set: the friend who challenged the user, else a random player who
+        finished the same set. First name, university short and score only."""
+        _guard()
+        uid = user["id"]
+        lang = await today_lang(uid, prof.today_tashkent().isoformat())
+        if not lang:
+            return {"rival": None}
+        try:
+            r = await g._rpc("daily_rival", {"p_user_id": uid, "p_lang": lang})
+        except Exception as e:                      # the migration may not be run yet
+            logger.warning(f"[GAME2] daily_rival failed: {type(e).__name__}")
+            return {"rival": None}
+        if not r:
+            return {"rival": None}
+        return {"rival": {"kind": "friend" if r.get("kind") == "friend" else "random",
+                          "name": str(r.get("name") or "🙂")[:32], "uni": r.get("uni") or None,
+                          "right": int(r.get("right") or 0), "total": int(r.get("total") or 0)}}
+
+    @router.post("/daily/challenge")
+    async def daily_challenge(user: Dict = Depends(current_user)):
+        """⚔️ The start argument of "challenge a friend on these 10" (t.me/<bot>?start=…). Counted as a share."""
+        _guard()
+        g.event("kunlik_duel_share")
+        return {"start": f"kd_{int(user['id'])}"}
 
     @router.post("/daily/report")
     async def daily_report(body: ReportBody, user: Dict = Depends(current_user)):

@@ -810,6 +810,30 @@ a { color: inherit; text-decoration: none; }
 .dl-sum-hero .big { font-size: 56px; font-weight: 900; line-height: 1; color: var(--tone); }
 .dl-sum-hero .big span { font-size: 26px; color: var(--text3); }
 .dl-sum-hero p { color: var(--text2); font-size: 14px; }
+/* ── ⚔️ Kunlik duel: me vs today's rival ── */
+.kd { --tone: var(--purple); display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--r-card);
+  border: 2px solid color-mix(in srgb, var(--tone) 50%, transparent); box-shadow: 0 4px 0 var(--edge);
+  background: radial-gradient(120% 120% at 50% 0%, color-mix(in srgb, var(--tone) 22%, transparent), transparent 62%), var(--surf);
+  animation: rise 420ms var(--ease) backwards; min-width: 0; }
+.kd.won { --tone: var(--green); }
+.kd.lost { --tone: var(--coral); }
+.kd.draw { --tone: var(--accent); }
+.kd header { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 900; }
+.kd header span { font-size: 22px; line-height: 1; }
+.kd-wait { display: grid; place-items: center; min-height: 72px; }
+.kd-vs { display: grid; grid-template-columns: 1fr auto 1fr; align-items: stretch; gap: 10px; }
+.kd-mid { align-self: center; }
+.kd-side { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 10px 6px; border-radius: var(--r-ctl);
+  background: var(--surf2); border: 2px solid transparent; text-align: center; }
+.kd-side.win { border-color: var(--tone); background: color-mix(in srgb, var(--tone) 16%, var(--surf2)); }
+.kd-side .who { font-size: 13.5px; font-weight: 800; color: var(--text2); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kd-side .uni { margin-top: -4px; font-size: 12px; font-weight: 700; color: var(--text3); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kd-side .sc { font-size: 30px; font-weight: 900; line-height: 1; color: var(--text); }
+.kd-side.win .sc { color: var(--tone); }
+.kd-side .sc i { font-style: normal; font-size: 16px; color: var(--text3); }
+.kd-mid { font-size: 13px; font-weight: 900; color: var(--text3); letter-spacing: 0.04em; }
+.kd-res { text-align: center; font-size: 14.5px; font-weight: 800; color: var(--text); margin: 0; }
+.kd-btns { display: flex; flex-direction: column; gap: 8px; }
 .dl-dots { display: flex; gap: 6px; margin: 4px 0; }
 .dl-dots span { width: 18px; height: 18px; border-radius: 6px; background: var(--skip); animation: pop 300ms var(--ease) both; }
 .dl-dots span.ok { background: var(--green); box-shadow: 0 2px 0 var(--green-edge); }

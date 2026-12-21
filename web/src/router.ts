@@ -18,7 +18,7 @@ export type Route =
   | { name: "premium" }
   | { name: "profile" }
   | { name: "cards"; quizId?: string }
-  | { name: "rating"; tab?: RatingTab; join?: number; req?: boolean }      // join: a friend's university (invite), req: the one I asked for
+  | { name: "rating"; tab?: RatingTab; join?: number; req?: boolean; pick?: boolean }   // join: a friend's university (invite), req: the one I asked for, pick: open the picker (bot's "choose your university")
   | { name: "otmUni"; id: number }
   | { name: "daily" };
 

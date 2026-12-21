@@ -60,6 +60,7 @@ export type Daily = {
   day: string; lang: string; questions: { idx: number; question: string; options: string[] }[];
   answers: Record<string, DailyPast>; reported: number[];
 };
+export type DailyRival = { kind: "friend" | "random"; name: string; uni: string | null; right: number; total: number };
 export type DailyReveal = {
   correct: boolean; answer: number; explanation: string | null; counted: boolean; ball_added: number;
   answered: number; right: number; total: number;
@@ -191,6 +192,8 @@ export const api = {
   daily: () => call<Daily>("GET", "/game/daily"),
   dailyAnswer: (lang: string, idx: number, choice: number) => call<DailyReveal>("POST", "/game/daily/answer", { lang, idx, choice }),
   dailyReport: (lang: string, idx: number) => call<{ ok: true }>("POST", "/game/daily/report", { lang, idx }),
+  dailyRival: () => call<{ rival: DailyRival | null }>("GET", "/game/daily/rival"),
+  dailyChallenge: () => call<{ start: string }>("POST", "/game/daily/challenge"),
   remind: (off: boolean) => call<{ remind_off: boolean }>("POST", "/game/remind", { off }),
   avtotestExam: (lang: string) => call<{ quiz_id: string }>("POST", "/avtotest/exam", { lang }),
 };

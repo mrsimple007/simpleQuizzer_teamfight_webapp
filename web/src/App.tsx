@@ -36,6 +36,7 @@ function routeFromStartParam(): Route | null {
   if (p === "cards") return { name: "cards" };
   if (p === "daily") return { name: "daily" };
   if (p === "otm") return { name: "rating", tab: "otm" };
+  if (p === "otmpick") return { name: "rating", tab: "otm", pick: true };      // the bot's "Universitetni tanlash"
   if (/^otmjoin_\d{1,5}$/.test(p)) return { name: "rating", tab: "otm", join: Number(p.slice(8)) };
   if (/^otmreq_\d{1,5}$/.test(p)) return { name: "rating", tab: "otm", join: Number(p.slice(7)), req: true };   // an admin added my university
   if (p === "rating") return { name: "rating" };
@@ -127,7 +128,7 @@ export default function App() {
       </aside>
       <div className="main">
         {tab === "library" ? <Library me={me} />
-          : tab === "rating" ? <Rating key={route.tab || ""} me={me} tab={route.tab} join={route.join} req={route.req} />
+          : tab === "rating" ? <Rating key={route.tab || ""} me={me} tab={route.tab} join={route.join} req={route.req} openPicker={route.pick} />
           : tab === "premium" ? <Premium />
           : tab === "profile" ? <Profile me={me} />
           : <Create />}
@@ -135,7 +136,7 @@ export default function App() {
       <nav className="tabbar" aria-label="Asosiy">
         {nav}
       </nav>
-      <UniPrompt off={route.name === "rating" && !!route.join} />
+      <UniPrompt off={route.name === "rating" && (!!route.join || !!route.pick)} />
       <ToastHost />
     </div>
   );

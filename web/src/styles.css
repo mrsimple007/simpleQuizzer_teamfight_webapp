@@ -1082,6 +1082,20 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .otm-month .chip.r1 { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent); }
 .otm-month .left { flex-shrink: 0; font-size: 12px; color: var(--text2); font-weight: 700; white-space: nowrap; }
 
+/* ⚡ how to earn ball (top of OTMlar) */
+.otm-earn { display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 22px; background: var(--surf); border: 2px solid var(--line2); box-shadow: 0 4px 0 var(--edge); }
+.otm-earn h3 { margin: 0 0 4px; font-size: 16px; font-weight: 900; }
+.otm-earn-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 8px 10px; border-radius: 14px; background: var(--deep); color: var(--text); text-align: left; }
+.otm-earn-row .e { font-size: 20px; line-height: 1; }
+.otm-earn-row .nm { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 800; }
+.otm-earn-row .b { color: var(--accent); font-weight: 900; font-size: 14px; white-space: nowrap; }
+.otm-earn-row .ico { width: 18px; height: 18px; color: var(--text3); }
+.otm-earn .ball-meter, .otm-earn > :last-child { margin-top: 4px; }
+.otm-zero-toggle { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 12px; border-radius: 16px; border: 2px dashed var(--line2); background: transparent; color: var(--text2); font-size: 13.5px; font-weight: 800; }
+.otm-zero-toggle .ico { width: 18px; height: 18px; }
+.otm-rank small { font-size: .55em; color: var(--text3); margin-left: 2px; }
+.otm-place { font-size: 13px; font-weight: 800; color: var(--accent); }
+
 /* 🎖 "Sertifikatgacha" */
 .otm-cert { grid-column: 1 / -1; margin-top: 12px; display: flex; gap: 10px; align-items: flex-start; padding: 11px 12px;
   border-radius: 14px; background: var(--deep); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); text-align: left; }

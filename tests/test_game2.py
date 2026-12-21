@@ -490,3 +490,22 @@ def test_cert_progress_before_the_migration(client, monkeypatch):
     assert client.get("/api/game/otm").json()["cert"] is None
     _cert_rpc(monkeypatch, None, 0)
     assert client.get("/api/game/otm").json()["cert"] is None
+
+
+# ── 0-ball universities after the ranked ones; no place for my university without ball ──
+def test_board_ranked_first_and_no_place_without_ball(client, monkeypatch):
+    base = game_api._rpc
+    board = [{**BOARD[0], "rank": 1}, {**BOARD[1], "rank": 2, "score": 0}, {**BOARD[0], "university_id": 9, "rank": 2, "score": 0}]
+
+    async def rpc(name, params):
+        return board if name == "otm_week_board" else await base(name, params)
+    monkeypatch.setattr(game_api, "_rpc", rpc)
+    game2_api._board["at"] = 0.0
+    d = client.get("/api/game/otm").json()
+    assert [b["score"] for b in d["board"]] == [900, 0, 0] and d["total"] == 3
+    # the fixture's user is in university 2 (TDTU): ranked
+    assert d["mine"]["rank"] == 1
+
+    board[0] = {**BOARD[0], "rank": 1, "score": 0}
+    game2_api._board["at"] = 0.0
+    assert client.get("/api/game/otm").json()["mine"]["rank"] is None        # 0 ball: no place, not "1"

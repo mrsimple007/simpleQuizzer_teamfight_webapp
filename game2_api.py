@@ -324,15 +324,16 @@ def build_router(current_user: Callable) -> APIRouter:
             uni = next((u for u in await universities() if int(u["id"]) == int(mine_id)), None)
             if uni:
                 set_at = row.get("university_set_at")
-                mine = {**uni_view(uni), "rank": int(hit["rank"]) if hit else None,
+                mine = {**uni_view(uni), "rank": int(hit["rank"]) if hit and int(hit["score"]) > 0 else None,
                         "score": int(hit["score"]) if hit else 0, "members": int(hit["members"]) if hit else 0,
                         "set_at": set_at}
         today = prof.today_tashkent()
         counts = (row.get("day_counts") or {}) if str(row.get("cnt_day") or "")[:10] == today.isoformat() else {}
         return {
             "week_start": (today - timedelta(days=today.weekday())).isoformat(),
+            # ranked (ball this week) first, then universities with students but no ball yet (the app collapses them)
             "board": [with_move({**uni_view(b), "rank": int(b["rank"]), "score": int(b["score"]), "members": int(b["members"])}, prev)
-                      for b in board[:50]],
+                      for b in [x for x in board if int(x["score"]) > 0][:50] + [x for x in board if int(x["score"]) <= 0][:60]],
             "total": len(board),
             "mine": mine,
             "ball_today": int(counts.get("b_total") or 0), "ball_cap": game.BALL_TOTAL_CAP,

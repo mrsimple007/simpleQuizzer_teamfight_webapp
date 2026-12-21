@@ -47,17 +47,21 @@ export function weekRange(start: string): string {
 export function OtmPanel({ data, onChanged, join, req }: { data: Data; onChanged: () => void; join?: number; req?: boolean }) {
   // a friend's invite (otmjoin_<id>): open the picker on that university, unless it's already mine
   const [picking, setPicking] = useState(() => !!join && join !== data.mine?.id);
+  const [showZero, setShowZero] = useState(false);
   const lock = nextChange(data.mine?.set_at ?? null);
-  const top = data.board.slice(0, 3);
-  const rest = data.board.slice(3);
+  const ranked = data.board.filter((b) => b.score > 0);     // universities with no ball this week are collapsed
+  const zero = data.board.filter((b) => b.score <= 0);
+  const top = ranked.slice(0, 3);
+  const rest = ranked.slice(3);
   const max = Math.max(1, ...data.board.map((b) => b.score));
   const mineOnBoard = !!data.mine && data.board.some((b) => b.id === data.mine!.id);
 
   return (
     <>
       <OtmHero month={data.month} cert={data.cert} uni={data.mine ? data.mine.short || data.mine.name : ""} />
-      {/* 🏆 the rating first: it's what the tab is about */}
-      {data.board.length === 0 ? (
+      <BallWays data={data} onPick={() => setPicking(true)} />
+      {/* 🏆 the rating: it's what the tab is about */}
+      {ranked.length === 0 ? (
         <div className="rt-empty"><span aria-hidden="true">🏛</span><p>{t("gOtmEmpty")}</p></div>
       ) : (
         <>
@@ -69,12 +73,22 @@ export function OtmPanel({ data, onChanged, join, req }: { data: Data; onChanged
               {rest.map((u, i) => <UniRow key={u.id} u={u} i={i} max={max} mine={u.id === data.mine?.id} />)}
             </div>
           )}
-          {data.mine && !mineOnBoard && <p className="label" style={{ textAlign: "center" }}>{t("gOtmNotYet")}</p>}
-          {data.total > data.board.length && (
-            <p className="label" style={{ textAlign: "center" }}>{t("gOtmMore", { n: data.total - data.board.length })}</p>
+        </>
+      )}
+      {zero.length > 0 && (
+        <>
+          <button className="otm-zero-toggle" aria-expanded={showZero} onClick={() => { haptic.select(); setShowZero((v) => !v); }}>
+            <span>{t("gOtmZero", { n: zero.length })}</span>
+            <Icon name={showZero ? "up" : "down"} />
+          </button>
+          {showZero && (
+            <div className="lb uni-lb">
+              {zero.map((u, i) => <UniRow key={u.id} u={u} i={i} max={max} mine={u.id === data.mine?.id} zero />)}
+            </div>
           )}
         </>
       )}
+      {data.mine && !mineOnBoard && <p className="label" style={{ textAlign: "center" }}>{t("gOtmNotYet")}</p>}
 
       <OtmInvite data={data} />
 
@@ -86,8 +100,11 @@ export function OtmPanel({ data, onChanged, join, req }: { data: Data; onChanged
               <span className="label">{t("gOtmMine")}</span>
               <span className="nm ellipsis">{data.mine.short || data.mine.name}</span>
               <span className="dim ellipsis" style={{ fontSize: 13 }}>{data.mine.name}</span>
+              <span className="otm-place">{data.mine.rank ? t("gOtmPlaceOf", { rank: data.mine.rank, n: data.total }) : t("gOtmNoBallYet")}</span>
             </span>
-            <span className="otm-rank num">{data.mine.rank ? `#${data.mine.rank}` : "—"}</span>
+            <span className="otm-rank num" aria-label={data.mine.rank ? t("gOtmPlaceOf", { rank: data.mine.rank, n: data.total }) : t("gOtmNoBallYet")}>
+              {data.mine.rank ? <>#{data.mine.rank}<small>/{data.total}</small></> : "—"}
+            </span>
           </button>
           <div className="otm-mine-stats">
             <span><b className="num">{money(data.mine.score)}</b>{t("gBall")}</span>
@@ -101,22 +118,6 @@ export function OtmPanel({ data, onChanged, join, req }: { data: Data; onChanged
         <PickCta onClick={() => setPicking(true)} />
       )}
 
-      <BallMeter today={data.ball_today} cap={data.ball_cap} />
-
-      <button className="otm-daily press" onClick={() => go({ name: "daily" })}>
-        <span className="e" aria-hidden="true">🗓️</span>
-        <span style={{ flex: 1, display: "flex", flexDirection: "column", gap: 2, textAlign: "left" }}>
-          <b>{t("gDaily")}</b>
-          <span>{t("gDailySub")}</span>
-        </span>
-        <span className="go"><Icon name="play" /></span>
-      </button>
-
-      <div className="otm-ways" aria-label={t("gOtmWays")}>
-        {([["🗓️", "gWayDaily"], ["🚗", "gWayAvt"], ["📝", "gWayExam"], ["🩹", "gWayFix"], ["📣", "gWayInvite"]] as [string, TKey][]).map(([e, k]) => (
-          <span key={k}><i aria-hidden="true">{e}</i>{t(k)}</span>
-        ))}
-      </div>
       <p className="note">{t("gOtmRules")}</p>
 
       {picking && (
@@ -125,6 +126,33 @@ export function OtmPanel({ data, onChanged, join, req }: { data: Data; onChanged
           onSaved={(id) => { setPicking(false); dropJoin(); patchGame({ university_id: id }); onChanged(); reloadGame(); }} />
       )}
     </>
+  );
+}
+
+// ── ⚡ how to earn ball, at the top of OTMlar: every row opens the place that gives it (owner, 2026-12-21) ──
+function BallWays({ data, onPick }: { data: Data; onPick: () => void }) {
+  const avt = () => go({ name: "avtotest", lang: document.documentElement.lang === "ru" ? "ru" : "uz" });
+  const rows: [string, TKey, TKey, () => void][] = [
+    ["🗓️", "gWayDailyT", "gWayDailyB", () => go({ name: "daily" })],
+    ["🚗", "gWayAvtT", "gWayAvtB", avt],
+    ["📝", "gWayExamT", "gWayExamB", avt],
+    ["🩹", "gWayFixT", "gWayFixB", () => go({ name: "mistakes" })],
+    ["➕", "gWayCreateT", "gWayCreateB", () => go({ name: "create" })],
+    ["📣", "gWayInviteT", "gWayInviteB", () => (data.mine ? void shareUni(data.mine) : onPick())],
+  ];
+  return (
+    <section className="otm-earn" aria-label={t("gOtmWays")}>
+      <h3>{t("gOtmEarnTitle")}</h3>
+      {rows.map(([e, title, ball, open]) => (
+        <button key={title} className="otm-earn-row press" onClick={() => { haptic.select(); open(); }}>
+          <span className="e" aria-hidden="true">{e}</span>
+          <span className="nm">{t(title)}</span>
+          <span className="b num">{t(ball)}</span>
+          <Icon name="chevron" />
+        </button>
+      ))}
+      <BallMeter today={data.ball_today} cap={data.ball_cap} />
+    </section>
   );
 }
 
@@ -281,12 +309,12 @@ function Step({ u, place, mine }: { u: OtmRow; place: number; mine: boolean }) {
   );
 }
 
-function UniRow({ u, i, max, mine }: { u: OtmRow; i: number; max: number; mine: boolean }) {
+function UniRow({ u, i, max, mine, zero }: { u: OtmRow; i: number; max: number; mine: boolean; zero?: boolean }) {
   const delay = 620 + Math.min(i, 12) * 45;
   return (
     <button className={`lb-row tap in uni-row ${mine ? "me" : ""}`} style={{ "--i": Math.min(i, 12) } as CSSProperties}
       onClick={() => go({ name: "otmUni", id: u.id })}>
-      <span className="r num">{u.rank}<MoveChip move={u.move} isNew={u.new} delay={delay + 380} /></span>
+      <span className="r num">{zero ? "—" : u.rank}{!zero && <MoveChip move={u.move} isNew={u.new} delay={delay + 380} />}</span>
       <UniMark u={u} size={36} />
       <span className="who" style={{ display: "flex", flexDirection: "column", minWidth: 0, gap: 3 }}>
         <span className="ellipsis">{u.short || u.name}</span>

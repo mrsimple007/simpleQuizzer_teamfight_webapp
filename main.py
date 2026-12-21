@@ -14,6 +14,7 @@ import json
 import uuid
 import os
 import logging
+import re
 import time
 from datetime import datetime, timezone
 
@@ -67,6 +68,7 @@ MAX_TEAMS = 6
 MAX_TEAM_NAME = 20
 MAX_QUESTIONS = 500
 MAX_ROOMS = 2000
+ROOM_ID_RE = re.compile(r"^[0-9a-zA-Z-]{4,36}$")
 
 if not SIGNER_LIST and not ALLOW_UNVERIFIED:
     logger.error("TELEGRAM_BOT_TOKENS is not set: players cannot be verified, so nobody can join rooms.")
@@ -138,6 +140,7 @@ def identify(data: dict) -> Optional[dict]:
         "id": user["id"],
         "first_name": str(user.get("first_name") or "Player")[:64],
         "username": str(user.get("username") or "")[:64],
+        "_bot_token": str(user.get("_bot_token") or ""),   # server-side only: which bot to message them with
     }
 
 # ==================== LIBRARY API (Mini App) ====================
@@ -152,6 +155,7 @@ import game_api  # noqa: E402  (🎮 XP, ⭐, 🎁, 🏅: off with GAME_ENABLED=
 app.include_router(game_api.build_router(api_user))
 import game2_api  # noqa: E402  (🏛 OTM rating, Kunlik 10: off with GAME_PHASE2=0)
 app.include_router(game2_api.build_router(api_user))
+import room_store  # noqa: E402  (⚔️ rooms kept 24 h in Supabase, played alone or live)
 
 # ==================== TEAM TEMPLATES ===================
 TEAM_TEMPLATES = [
@@ -167,7 +171,9 @@ TEAM_TEMPLATES = [
 
 # ==================== PERSISTENCE ====================
 ROOMS_FILE = "/tmp/rooms_state.json"
-ROOM_TTL_SECONDS = 3600  # rooms expire after 1 hour
+ROOM_TTL_SECONDS = room_store.ROOM_HOURS * 3600  # a room is open 24 hours (was 1 hour)
+IDLE_EVICT_SECONDS = 3600   # a saved room nobody uses leaves memory after 1 hour; it loads back on demand
+SOLO_GRACE = 2.0            # seconds of network delay allowed after a question's time
 
 def save_rooms_to_disk():
     try:
@@ -222,6 +228,7 @@ def load_rooms_from_disk():
                 created_at=rd.get("created_at", now),
                 next_team_idx=rd.get("next_team_idx", 3),
                 mode=rd.get("mode") if rd.get("mode") in ROOM_MODES else "team",
+                results_checked=False,
             )
             for tid, td in rd.get("teams", {}).items():
                 room.teams[tid] = Team(
@@ -245,6 +252,7 @@ class Player:
     team: str
     score: int = 0
     answered_questions: Set[int] = field(default_factory=set)
+    correct: int = 0
 
 @dataclass
 class Team:
@@ -268,6 +276,16 @@ class Room:
     created_at: float = field(default_factory=lambda: datetime.now(timezone.utc).timestamp())
     next_team_idx: int = 3
     mode: str = "team"          # "team": pick a team; "duel": 1v1, sides given by the server
+    results: Dict[int, dict] = field(default_factory=dict)   # user_id -> first result (live or alone)
+    saved: bool = False         # in Supabase: may leave memory and load back
+    results_checked: bool = True  # False for rooms read from /tmp at startup: results come from Supabase
+    touched: float = field(default_factory=time.time)
+
+    def expired(self, now: Optional[float] = None) -> bool:
+        return (now or datetime.now(timezone.utc).timestamp()) - self.created_at > ROOM_TTL_SECONDS
+
+    def expires_in(self) -> int:
+        return max(0, int(self.created_at + ROOM_TTL_SECONDS - datetime.now(timezone.utc).timestamp()))
 
     def add_default_teams(self):
         if self.mode == "duel":                     # ⚔️ two sides: the creator (blue) and the friend (red)
@@ -335,26 +353,130 @@ connections: Dict[str, List[WebSocket]] = defaultdict(list)
 # websocket -> verified user id (set only after a successful "auth" message)
 socket_users: Dict[WebSocket, int] = {}
 
+
+@dataclass
+class SoloRun:
+    """One player playing a room alone: the server shows each question and times the answer."""
+    room_id: str
+    user_id: int
+    first_name: str
+    bot_token: str = ""
+    idx: int = 0                # the question on screen (or next, when waiting_next)
+    shown_at: float = 0.0
+    waiting_next: bool = True   # the answer was revealed; the next question is not shown yet
+    score: int = 0
+    correct: int = 0
+
+
+solo_runs: Dict[tuple, SoloRun] = {}       # (room_id, user_id) -> run; survives closing the app, not a deploy
+_loading: Dict[str, asyncio.Future] = {}
+
+
+def _room_from_row(row: dict) -> Room:
+    created = row.get("created_at")
+    try:
+        ts = datetime.fromisoformat(str(created).replace("Z", "+00:00")).timestamp()
+    except (TypeError, ValueError):
+        ts = datetime.now(timezone.utc).timestamp()
+    room = Room(room_id=row["room_id"], quiz_id=str(row["quiz_id"]), quiz_data=row.get("quiz_data") or {},
+                creator_id=row.get("creator_id"), created_at=ts,
+                mode=row.get("mode") if row.get("mode") in ROOM_MODES else "team", saved=True)
+    room.add_default_teams()
+    return room
+
+
+async def get_or_load(room_id: str) -> Optional[Room]:
+    """The open room: from memory, else from Supabase (after a deploy or an idle hour)."""
+    room = rooms.get(room_id)
+    if room is not None:
+        if room.expired():
+            return None
+        room.touched = time.time()
+        if not room.results_checked:          # read from /tmp after a restart: who already played?
+            room.results_checked = True
+            for r in await room_store.load_results(room_id):
+                room.results.setdefault(int(r["user_id"]), r)
+        return room
+    if not ROOM_ID_RE.match(room_id or "") or len(rooms) >= MAX_ROOMS:
+        return None
+    if room_id in _loading:                 # two players opening at once: load once
+        return await _loading[room_id]
+    fut = asyncio.get_running_loop().create_future()
+    _loading[room_id] = fut
+    try:
+        room = None
+        row = await room_store.load_room(room_id)
+        if row and isinstance((row.get("quiz_data") or {}).get("questions"), list):
+            room = rooms.get(room_id) or _room_from_row(row)
+            if not room.results:
+                for r in await room_store.load_results(room_id):
+                    room.results[int(r["user_id"])] = r
+            rooms[room_id] = room
+        fut.set_result(room)
+        return room
+    except Exception as e:
+        logger.warning(f"[ROOMS] load failed: {type(e).__name__}")
+        fut.set_result(None)
+        return None
+    finally:
+        _loading.pop(room_id, None)
+
+
+
 # ==================== STARTUP ====================
 @app.on_event("startup")
 async def startup_event():
     load_rooms_from_disk()
     asyncio.create_task(cleanup_expired_rooms())
 
+
+def _evictable(rid: str, room: Room, now: float) -> bool:
+    if room.expired(now):
+        return True
+    busy = connections.get(rid) or any(k[0] == rid for k in solo_runs)
+    return room.saved and not busy and room.state == "lobby" and time.time() - room.touched > IDLE_EVICT_SECONDS
+
+
 async def cleanup_expired_rooms():
+    tick = 0
     while True:
         await asyncio.sleep(300)
         now = datetime.now(timezone.utc).timestamp()
-        expired = [
-            rid for rid, room in rooms.items()
-            if now - room.created_at > ROOM_TTL_SECONDS or room.state == "finished"
-        ]
-        for rid in expired:
+        gone = [rid for rid, room in rooms.items() if _evictable(rid, room, now)]
+        for rid in gone:
             rooms.pop(rid, None)
             connections.pop(rid, None)
-        if expired:
-            logger.info(f"Cleaned up {len(expired)} expired rooms")
+        for key in [k for k, run in solo_runs.items() if k[0] not in rooms]:
+            solo_runs.pop(key, None)
+        if gone:
+            logger.info(f"Cleaned up {len(gone)} rooms from memory")
         save_rooms_to_disk()
+        try:
+            await close_rooms()
+            tick += 1
+            if tick % 12 == 1:                   # about once an hour
+                await room_store.delete_old()
+        except Exception as e:
+            logger.warning(f"[ROOMS] close loop failed: {type(e).__name__}")
+
+
+async def close_rooms() -> None:
+    """Rooms whose 24 hours ended: a group battle played by someone alone sends its creator
+    the final board. Each room is handled once (claimed in the database)."""
+    for row in await room_store.closed_rooms():
+        if not await room_store.claim_closed(row["room_id"]):
+            continue
+        if row.get("mode") != "team" or not row.get("creator_id"):
+            continue
+        results = await room_store.load_results(row["room_id"])
+        if not any(r.get("how") == "solo" for r in results):
+            continue                             # nobody came later: the live screen showed it all
+        title = row.get("title") or "Quiz"
+        sent = await room_store.send(SIGNER_LIST, int(row["creator_id"]),
+                                     lambda lang: room_store.board_message(lang, title, results),
+                                     row["room_id"], PUBLIC_URL)
+        if sent:
+            game_api.event("battle_board_sent")
 
 # ==================== REST ENDPOINTS ====================
 
@@ -391,6 +513,7 @@ async def create_room(request: CreateRoomRequest,
                 creator_id=request.creator_id, mode=request.mode if request.mode in ROOM_MODES else "team")
     room.add_default_teams()
     rooms[room_id] = room
+    room.saved = await room_store.save_room(room)     # open 24 h, survives deploys
     save_rooms_to_disk()
     room_event(room, "room_bot")
 
@@ -419,6 +542,7 @@ async def create_battle_from_app(body: AppBattleRequest, user: dict = Depends(ap
                 mode=body.mode if body.mode in ROOM_MODES else "team")
     room.add_default_teams()
     rooms[room_id] = room
+    room.saved = await room_store.save_room(room)
     save_rooms_to_disk()
     room_event(room, "room_app")
     return {"room_id": room_id}
@@ -426,16 +550,26 @@ async def create_battle_from_app(body: AppBattleRequest, user: dict = Depends(ap
 
 @app.get("/api/room/{room_id}")
 async def get_room(room_id: str):
-    if room_id not in rooms:
-        return {"error": "Room not found"}
-    room = rooms[room_id]
+    """The room page's first call, and the bot's "is it still open?" check (open)."""
+    room = await get_or_load(room_id)
+    if room is None:
+        closed = await room_store.load_closed(room_id) if ROOM_ID_RE.match(room_id or "") else None
+        if not closed:
+            return {"error": "Room not found"}
+        return {"room_id": room_id, "quiz_id": closed.get("quiz_id"), "quiz_title": closed.get("title") or "Quiz",
+                "state": "closed", "open": False, "mode": closed.get("mode") or "team",
+                "results": room_store.public(await room_store.load_results(room_id))}
     return {
         "room_id": room.room_id,
         "quiz_id": room.quiz_id,
         "quiz_title": room.quiz_data.get("title", "Quiz"),
         "state": room.state,
+        "open": True,
+        "expires_in": room.expires_in(),
+        "creator_id": room.creator_id,
         "mode": room.mode,
         "teams": room.teams_as_dict(),
+        "results": room_store.public(room.results.values()),
         "total_questions": len(room.quiz_data.get("questions", [])),
         "quiz_time": room.quiz_data.get("quiz_time", 30),
     }
@@ -446,11 +580,136 @@ def _error(code: str, message: str) -> dict:
     return {"type": "error", "code": code, "message": message}
 
 
+def correct_index(question: dict) -> int:
+    """The right option's index (correct_answer is an index or the option's text), or -1."""
+    ca = question.get("correct_answer")
+    if isinstance(ca, int) and not isinstance(ca, bool):
+        return ca
+    for i, opt in enumerate(question.get("options", []) or []):
+        if opt == ca:
+            return i
+    return -1
+
+
+def _solo_question(room: Room, run: SoloRun) -> dict:
+    q = room.quiz_data["questions"][run.idx]
+    quiz_time = int(room.quiz_data.get("quiz_time", 30) or 30)
+    left = quiz_time - (time.time() - run.shown_at)
+    return {"type": "solo_question", "question_idx": run.idx, "question_text": q.get("question", ""),
+            "options": q.get("options", []), "time_limit": max(1, int(round(left))),
+            "total_questions": len(room.quiz_data["questions"]), "score": run.score}
+
+
+async def handle_solo(websocket: WebSocket, room: Room, profile: dict, msg_type: str, data: dict) -> None:
+    """Play the room alone. The server shows each question and times the answer, and scores it
+    like the live game (500 + up to 500 for speed). Leaving and coming back resumes; a question
+    whose time ran out while away counts as missed."""
+    uid = profile["id"]
+    key = (room.room_id, uid)
+    questions = room.quiz_data.get("questions") or []
+    quiz_time = int(room.quiz_data.get("quiz_time", 30) or 30)
+    run = solo_runs.get(key)
+    now = time.time()
+
+    if msg_type == "solo_start":
+        if run is None:
+            if room.expired() or not questions:
+                await websocket.send_json(_error("room_closed", "This room has closed"))
+                return
+            if not room_store.can_play_alone(room.mode, room.creator_id, uid, room.results):
+                await websocket.send_json(_error("already_played", "You have already played this room"))
+                return
+            run = solo_runs[key] = SoloRun(room_id=room.room_id, user_id=uid, first_name=profile["first_name"],
+                                           bot_token=profile.get("_bot_token") or "")
+            room_event(room, "solo_start")
+            if room.state == "lobby" and uid in room.players:     # playing alone: not in a live game too
+                del room.players[uid]
+                await broadcast(room.room_id, {"type": "player_left", "user_id": uid, "teams": room.teams_as_dict()})
+        elif not run.waiting_next and now - run.shown_at > quiz_time + SOLO_GRACE:
+            run.idx += 1                       # its time ran out while they were away: missed
+            run.waiting_next = True
+        msg_type = "solo_next" if run.waiting_next else ""
+        if not msg_type:                       # still on screen: show it again with the time left
+            await websocket.send_json(_solo_question(room, run))
+            return
+
+    if run is None:
+        return
+
+    if msg_type == "solo_answer":
+        if run.waiting_next or data.get("question_idx") != run.idx:
+            return
+        q = questions[run.idx]
+        right = correct_index(q)
+        ans = data.get("answer")
+        elapsed = now - run.shown_at
+        ok = (isinstance(ans, int) and not isinstance(ans, bool) and 0 <= ans < len(q.get("options", []))
+              and ans == right and elapsed <= quiz_time + SOLO_GRACE)
+        points = int(500 + 500 * max(0.0, 1.0 - elapsed / max(quiz_time, 1))) if ok else 0
+        run.score += points
+        run.correct += 1 if ok else 0
+        run.idx += 1
+        run.waiting_next = True
+        await websocket.send_json({"type": "solo_reveal", "question_idx": run.idx - 1, "correct_idx": right,
+                                   "is_correct": ok, "points": points, "score": run.score})
+        return
+
+    if msg_type == "solo_next" and run.waiting_next:
+        if run.idx >= len(questions):
+            await finish_solo(websocket, room, run)
+            return
+        run.waiting_next = False
+        run.shown_at = now
+        await websocket.send_json(_solo_question(room, run))
+
+
+async def finish_solo(websocket: Optional[WebSocket], room: Room, run: SoloRun) -> None:
+    solo_runs.pop((room.room_id, run.user_id), None)
+    if run.user_id in room.results:
+        return
+    res = {"user_id": run.user_id, "first_name": run.first_name, "correct": run.correct,
+           "total": len(room.quiz_data.get("questions") or []), "score": run.score, "how": "solo",
+           "finished_at": datetime.now(timezone.utc).isoformat()}
+    room.results[run.user_id] = res
+    room_event(room, "solo")
+    if websocket is not None:
+        try:
+            await websocket.send_json({"type": "solo_done", "me": room_store.public([res])[0],
+                                       "results": room_store.public(room.results.values())})
+        except Exception:
+            pass
+    await broadcast(room.room_id, {"type": "results", "results": room_store.public(room.results.values())})
+    await room_store.save_result(room.room_id, res)
+    if room.mode == "duel":
+        game_api._later(lambda: notify_duel(room, run.user_id, run.bot_token), "duel notice")
+
+
+async def notify_duel(room: Room, finisher: int, bot_token: str) -> None:
+    """The other side of a 1v1: "your turn" to a creator who has not played yet, or the result
+    once both have played. The one who just finished sees it on screen."""
+    tokens = [bot_token] + SIGNER_LIST
+    title = room.quiz_data.get("title") or "Quiz"
+    results = list(room.results.values())
+    me = room.results.get(finisher)
+    if room.creator_id and room.creator_id != finisher and room.creator_id not in room.results:
+        await room_store.send(tokens, int(room.creator_id),
+                              lambda lang: room_store.your_turn_message(lang, title, me),
+                              room.room_id, PUBLIC_URL, play=True)
+        return
+    if len(results) < 2:
+        return
+    room_event(room, "done_alone")
+    for other in [int(u) for u in room.results if int(u) != finisher]:
+        await room_store.send(tokens, other,
+                              lambda lang, o=other: room_store.duel_message(lang, title, o, results),
+                              room.room_id, PUBLIC_URL, quiz_id=room.quiz_id, back=True)
+
+
 @app.websocket("/ws/{room_id}")
 async def websocket_endpoint(websocket: WebSocket, room_id: str):
     await websocket.accept()
 
-    if room_id not in rooms:
+    if await get_or_load(room_id) is None:
         await websocket.send_json(_error("room_not_found", "Room not found"))
         await websocket.close()
         return
@@ -468,6 +727,8 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
             "mode": room.mode,
             "quiz_time": room.quiz_data.get("quiz_time", 30),
             "total_questions": len(room.quiz_data.get("questions", [])),
+            "results": room_store.public(room.results.values()),
+            "expires_in": room.expires_in(),
         })
 
         async for raw in websocket.iter_text():
@@ -494,11 +755,18 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                     "type": "auth_ok",
                     "user_id": user_id,
                     "is_owner": room.creator_id is not None and user_id == room.creator_id,
+                    "can_solo": room_store.can_play_alone(room.mode, room.creator_id, user_id, room.results),
+                    "solo_running": (room_id, user_id) in solo_runs,
                 })
                 continue
 
             if user_id is None:
                 await websocket.send_json(_error("not_authenticated", "Open this room from Telegram"))
+                continue
+
+            # ----- PLAY ALONE (any time in the 24 hours) -----
+            if msg_type in ("solo_start", "solo_answer", "solo_next"):
+                await handle_solo(websocket, room, profile, msg_type, data)
                 continue
 
             # ----- ADD TEAM -----
@@ -517,7 +785,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
 
             # ----- JOIN / SWITCH TEAM -----
             elif msg_type == "join":
-                if room.state != "lobby":
+                if room.state != "lobby" or (room_id, user_id) in solo_runs:
                     continue
                 team = data.get("team")
                 if room.mode == "duel":             # no picking: the server gives the side
@@ -595,6 +863,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str):
                     time_ratio = max(0.0, 1.0 - (time_elapsed / max(quiz_time, 1)))
                     points = int(500 + (500 * time_ratio))
                     player.score += points
+                    player.correct += 1
 
                     await broadcast(room_id, {
                         "type": "answer_submitted",
@@ -738,10 +1007,26 @@ async def finish_quiz(room_id: str):
         "winner_team": winner_team,
     })
 
-    # Clean up finished room after a delay
+    # The first result of each player counts, live or alone (room_store).
+    total = len(room.quiz_data.get("questions") or [])
+    now_iso = datetime.now(timezone.utc).isoformat()
+    for p in room.players.values():
+        if p.user_id in room.results or (room_id, p.user_id) in solo_runs:
+            continue
+        res = {"user_id": p.user_id, "first_name": p.first_name, "correct": p.correct, "total": total,
+               "score": p.score, "how": "live", "finished_at": now_iso}
+        room.results[p.user_id] = res
+        await room_store.save_result(room_id, res)
+
+    # The room stays open for the rest of its 24 hours: later players play it alone. After
+    # 5 minutes on the results screen, the lobby is fresh for another live game.
     await asyncio.sleep(300)
-    rooms.pop(room_id, None)
-    connections.pop(room_id, None)
+    if rooms.get(room_id) is room and room.state == "finished":
+        room.state = "lobby"
+        room.players.clear()
+        room.current_question_idx = -1
+        room.answers_open = False
+        room.touched = time.time()
     save_rooms_to_disk()
 
 

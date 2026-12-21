@@ -218,6 +218,25 @@ body.duel .teams-grid{display:grid;grid-template-columns:1fr auto 1fr;align-item
 .lb-team .bib{width:15px;height:15px}
 .lb-score{font-variant-numeric:tabular-nums;font-size:17px;font-weight:900;color:var(--success)}
 .lb-score small{font-size:12.5px;font-weight:700;color:var(--text3);margin-left:4px}
+.lb-item.mine{box-shadow:inset 0 0 0 2px rgba(255,185,56,.45)}
+.lb-name em{font-style:normal;color:var(--accent);font-weight:800}
+/* ⏳ play alone (any time in the room's 24 hours) */
+.solo{display:flex;flex-direction:column;gap:14px;padding:18px;background:var(--surf);border:2px solid var(--accent);border-radius:var(--r-card);box-shadow:0 4px 0 var(--accent-edge)}
+.solo-top{display:flex;gap:14px;align-items:center}
+.solo-ico{width:48px;height:48px;flex-shrink:0;border-radius:16px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;font-size:26px}
+.solo-text{min-width:0}
+.solo-text h2{font-size:18px;font-weight:900;margin-bottom:4px}
+.solo-text p{font-size:13.5px;color:var(--text2);line-height:1.4}
+.solo .btn-primary{height:54px;font-size:16.5px}
+.res-note{font-size:13px;color:var(--text2);padding:0 8px 8px;line-height:1.4}
+.res-note:empty{display:none}
+body.solo .score-bar,body.solo .ans-feed{display:none}
+#s-board{gap:16px;padding-top:4px}
+#s-board .win-card::after{display:none}        /* the state emoji takes the trophy's place */
+.board-emoji{position:absolute;right:6px;top:10px;font-size:78px;line-height:1;transform:rotate(8deg);filter:drop-shadow(0 8px 10px rgba(120,60,0,.35));pointer-events:none}
+.board-me{position:relative;font-size:17px;font-weight:900;color:var(--on-accent)}
+.board-sub{position:relative;font-size:13.5px;color:var(--on-accent);opacity:.82;margin:4px 0 16px;line-height:1.45}
+.board-sub:empty{margin-bottom:12px}
 
 /* TOAST */
 .toast{position:fixed;top:12px;left:50%;transform:translate(-50%,-8px);opacity:0;display:flex;align-items:center;gap:8px;max-width:calc(100% - 32px);background:var(--surf3);border:2px solid var(--line2);border-radius:16px;padding:10px 16px;font-size:14px;font-weight:800;transition:opacity var(--t-med) var(--ease),transform var(--t-med) var(--ease);z-index:999;pointer-events:none;box-shadow:0 4px 0 var(--edge),0 12px 28px rgba(0,0,0,.4)}
@@ -311,6 +330,21 @@ body.duel .teams-grid{display:grid;grid-template-columns:1fr auto 1fr;align-item
                 <span class="keys" id="room-code"></span>
             </div>
         </div>
+        <section class="solo" id="solo-card" style="display:none">
+            <div class="solo-top">
+                <div class="solo-ico" aria-hidden="true">⏳</div>
+                <div class="solo-text">
+                    <h2 id="solo-title" data-i18n="soloTitle">Friend not here yet?</h2>
+                    <p id="solo-sub"></p>
+                </div>
+            </div>
+            <button class="btn btn-primary btn-block" id="solo-btn" onclick="soloStart()"><span id="solo-btn-txt" data-i18n="soloBtn">Play now</span></button>
+        </section>
+        <section class="lb-card" id="res-card" style="display:none">
+            <h2 data-i18n="resultsTitle">Results</h2>
+            <p class="res-note" id="res-note"></p>
+            <div id="res-list"></div>
+        </section>
         <section class="invite" id="invite" style="display:none">
             <div class="invite-top">
                 <div class="qr" id="qr" aria-label="QR"></div>
@@ -370,6 +404,28 @@ body.duel .teams-grid{display:grid;grid-template-columns:1fr auto 1fr;align-item
             <div class="opts" id="opts"></div>
         </div>
         <div class="ans-feed" id="ans-feed"></div>
+    </div>
+
+    <!-- after playing alone, or a closed room: results only -->
+    <div id="s-board" class="state">
+        <div class="win-card">
+            <span class="board-emoji" id="board-emoji" aria-hidden="true">🏁</span>
+            <div class="win-head">
+                <div>
+                    <div class="kicker" data-i18n="results">Results</div>
+                    <h1 class="win-txt" id="board-txt">Results</h1>
+                </div>
+            </div>
+            <div class="board-me" id="board-me"></div>
+            <p class="board-sub" id="board-sub"></p>
+            <div class="fin-btns">
+                <button class="btn btn-primary" onclick="goBack()"><span data-i18n="close">Close</span></button>
+            </div>
+        </div>
+        <div class="lb-card">
+            <h2 data-i18n="leaderboard">Players</h2>
+            <div id="board-list"></div>
+        </div>
     </div>
 
     <div id="s-fin" class="state">
@@ -453,7 +509,25 @@ const I18N = {
         duelInviteTitle: "Challenge a friend",
         duelInviteText: "Send the link: your friend opens the bot and lands right here",
         duelStep2: "Your friend opens the link",
-        duelStep3: "Start when they're in: fastest right answer wins",
+        duelStep3: "Play live together, or each alone within 24 h",
+        soloTitle: "Friend not here yet?",
+        soloTitleTeam: "Can't wait for everyone?",
+        youWon: "You won!",
+        soloSubDuel: "Play now on your own. Your friend can play any time in the next {h} h, and the bot sends you both the result.",
+        soloSubTeam: "Play now on your own: your result joins this battle's board. The room is open {h} more h.",
+        soloBtn: "▶️ Play now",
+        soloResume: "▶️ Continue",
+        resultsTitle: "Results",
+        resNoteDuelWait: "Waiting for your friend: the bot will send you the result.",
+        howSolo: "alone",
+        howLive: "live",
+        myScore: "Your result: {c}/{n} · {s} pts",
+        boardSaved: "Your result is saved",
+        boardDuelWaitSub: "Your friend has {h} h to play. The bot will send you the result.",
+        boardTeamSub: "When the room closes, its creator gets the final board.",
+        roomClosed: "This room has closed",
+        already_played: "You've already played this room",
+        room_closed: "This room has closed",
         duelVs: "VS",
         duelWin: "{name} wins!",
         duelStart: "Start the duel",
@@ -490,8 +564,8 @@ const I18N = {
         inviteTitle: "Invite players",
         inviteText: "Friends scan the code or open the link, and the bot sends them into this room",
         inviteStep1: "Share the link or show the QR code",
-        inviteStep2: "Everyone picks a team",
-        inviteStep3: "The host starts once 2 or more players are in",
+        inviteStep2: "Each one is put in a team (they can switch)",
+        inviteStep3: "The host starts live with 2+ players, or anyone plays alone within 24 h",
         share: "Share",
         copyLink: "Copy link",
         copied: "Link copied",
@@ -542,7 +616,25 @@ const I18N = {
         duelInviteTitle: "Вызовите друга",
         duelInviteText: "Отправьте ссылку: друг откроет бота и попадёт прямо сюда",
         duelStep2: "Друг открывает ссылку",
-        duelStep3: "Начинайте, когда он зайдёт: побеждает самый быстрый верный ответ",
+        duelStep3: "Играйте вместе вживую или каждый отдельно в течение 24 ч",
+        soloTitle: "Друга ещё нет?",
+        soloTitleTeam: "Не ждать остальных?",
+        youWon: "Вы победили!",
+        soloSubDuel: "Сыграйте сейчас сами. Друг сыграет в любое время в течение {h} ч, а бот пришлёт итог вам обоим.",
+        soloSubTeam: "Сыграйте сейчас сами: ваш результат попадёт в таблицу этой битвы. Комната открыта ещё {h} ч.",
+        soloBtn: "▶️ Играть сейчас",
+        soloResume: "▶️ Продолжить",
+        resultsTitle: "Результаты",
+        resNoteDuelWait: "Ждём друга: итог придёт в бот.",
+        howSolo: "отдельно",
+        howLive: "вживую",
+        myScore: "Ваш результат: {c}/{n} · {s} очк.",
+        boardSaved: "Ваш результат сохранён",
+        boardDuelWaitSub: "У друга есть {h} ч. Итог пришлёт бот.",
+        boardTeamSub: "Когда комната закроется, создатель получит итоговую таблицу.",
+        roomClosed: "Эта комната закрыта",
+        already_played: "Вы уже играли в этой комнате",
+        room_closed: "Эта комната закрыта",
         duelVs: "VS",
         duelWin: "{name} побеждает!",
         duelStart: "Начать дуэль",
@@ -579,8 +671,8 @@ const I18N = {
         inviteTitle: "Пригласите игроков",
         inviteText: "Друзья сканируют код или открывают ссылку, и бот приводит их в эту комнату",
         inviteStep1: "Отправьте ссылку или покажите QR-код",
-        inviteStep2: "Каждый выбирает команду",
-        inviteStep3: "Создатель начинает, когда игроков 2 или больше",
+        inviteStep2: "Каждый сразу попадает в команду (можно сменить)",
+        inviteStep3: "Создатель запускает игру при 2+ игроках, или каждый играет отдельно в течение 24 ч",
         share: "Поделиться",
         copyLink: "Копировать",
         copied: "Ссылка скопирована",
@@ -631,7 +723,25 @@ const I18N = {
         duelInviteTitle: "Do'stingizni chaqiring",
         duelInviteText: "Havolani yuboring: do'stingiz botni ochadi va shu yerga tushadi",
         duelStep2: "Do'stingiz havolani ochadi",
-        duelStep3: "U kirgach boshlang: eng tez to'g'ri javob yutadi",
+        duelStep3: "Birga jonli o'ynang yoki 24 soat ichida alohida",
+        soloTitle: "Do'stingiz hali kelmadimi?",
+        soloTitleTeam: "Hammani kutmaysizmi?",
+        youWon: "Siz yutdingiz!",
+        soloSubDuel: "Hoziroq o'zingiz yeching. Do'stingiz {h} soat ichida istalgan vaqtda o'ynaydi, natijani bot ikkalangizga yuboradi.",
+        soloSubTeam: "Hoziroq o'zingiz yeching: natijangiz shu jang jadvaliga qo'shiladi. Xona yana {h} soat ochiq.",
+        soloBtn: "▶️ Hozir yechish",
+        soloResume: "▶️ Davom ettirish",
+        resultsTitle: "Natijalar",
+        resNoteDuelWait: "Do'stingiz kutilmoqda: natija botga keladi.",
+        howSolo: "alohida",
+        howLive: "jonli",
+        myScore: "Natijangiz: {c}/{n} · {s} ochko",
+        boardSaved: "Natijangiz saqlandi",
+        boardDuelWaitSub: "Do'stingizda {h} soat bor. Natijani bot yuboradi.",
+        boardTeamSub: "Xona yopilganda yaratuvchi yakuniy jadvalni oladi.",
+        roomClosed: "Bu xona yopildi",
+        already_played: "Siz bu xonani allaqachon o'ynagansiz",
+        room_closed: "Bu xona yopildi",
         duelVs: "VS",
         duelWin: "{name} g'olib!",
         duelStart: "Duelni boshlash",
@@ -668,8 +778,8 @@ const I18N = {
         inviteTitle: "O'yinchilarni taklif qiling",
         inviteText: "Do'stlar QR kodni skanerlaydi yoki havolani ochadi, bot ularni shu xonaga olib kiradi",
         inviteStep1: "Havolani yuboring yoki QR kodni ko'rsating",
-        inviteStep2: "Har kim jamoa tanlaydi",
-        inviteStep3: "Kamida 2 o'yinchi bo'lganda xona egasi boshlaydi",
+        inviteStep2: "Har kim jamoaga o'zi qo'shiladi (almashtirsa bo'ladi)",
+        inviteStep3: "2+ o'yinchi bo'lsa xona egasi boshlaydi yoki har kim 24 soat ichida alohida o'ynaydi",
         share: "Ulashish",
         copyLink: "Nusxalash",
         copied: "Havola nusxalandi",
@@ -706,7 +816,7 @@ const I18N = {
         winner: "G'olib: {name}",
         results: "Natijalar",
         draw: "Durang",
-        pts: "ball",
+        pts: "ochko",
         teamScore: "Jamoa ballari",
         questionBreakdown: "Savollar tahlili",
         correctAns: "To'g'ri javob",
@@ -783,6 +893,8 @@ const S = {
     quizData:null,
     // FIX 1: track all players' cumulative scores by userId for accurate score bar
     playerScores: {},
+    // ⏳ the room is open 24 h: anyone may play it alone (server-timed)
+    results: [], expiresIn: 0, canSolo: false, soloRunning: false, solo: false,
 };
 const API = window.location.origin;
 
@@ -813,6 +925,8 @@ async function init(){
         const d = await r.json();
 
         if(d.error){ showErr(t("roomNotFound"), true); return; }
+        S.results = d.results || [];
+        S.expiresIn = d.expires_in || 0;
 
         document.getElementById("quiz-title").textContent = d.quiz_title || "Quiz battle";
         setMode(d.mode);
@@ -821,8 +935,8 @@ async function init(){
         S.quizTitle = d.quiz_title || "";
         if(d.quiz_id) setupInvite(d.quiz_id);
 
-        if(d.state === "finished"){
-            showErr(t("roomFinished"), true);
+        if(d.open === false){                 // its 24 hours ended: results only
+            showBoard(null);
             return;
         }
 
@@ -857,18 +971,35 @@ function send(d){ if(S.ws?.readyState === WebSocket.OPEN) S.ws.send(JSON.stringi
 // ══════════════════════════════════════════
 //  MESSAGE HANDLER
 // ══════════════════════════════════════════
+const LIVE_ONLY = ["countdown", "question", "answer_submitted", "question_ended", "quiz_finished"];
 function handleMsg(d){
+    if(S.solo && LIVE_ONLY.includes(d.type)) return;
     switch(d.type){
         case "room_state":
             if(d.mode) setMode(d.mode);
             if(d.teams) S.teams = d.teams;
+            if(d.results) S.results = d.results;
+            if(d.expires_in) S.expiresIn = d.expires_in;
             if(d.quiz_time) { document.getElementById("q-time").textContent = d.quiz_time; }
-            renderTeams(); updateStart(); showState("s-lobby"); break;
+            renderTeams(); updateStart(); renderSolo(); showState("s-lobby"); break;
 
         case "auth_ok":
             S.userId = d.user_id; S.isOwner = !!d.is_owner;
+            S.canSolo = !!d.can_solo; S.soloRunning = !!d.solo_running;
             if(S.mode === "duel") joinDuel();      // no picking: the server gives the side
-            renderTeams(); updateStart(); break;
+            else autoJoinTeam();                   // the smallest team; "Switch team" stays
+            renderTeams(); updateStart(); renderSolo(); break;
+
+        case "solo_question": showSoloQ(d); break;
+        case "solo_reveal":   soloReveal(d); break;
+        case "solo_done":
+            S.solo = false; S.canSolo = false; S.soloRunning = false;
+            document.body.classList.remove("solo");
+            S.results = d.results || S.results;
+            setTimeout(() => showBoard(d.me), 900);
+            break;
+        case "results":
+            S.results = d.results || []; renderResults(); break;
 
         case "auth_error":
             showErr(t("authFailed")); break;
@@ -904,6 +1035,7 @@ function handleMsg(d){
             break;
 
         case "error":
+            if(d.code === "already_played" || d.code === "room_closed"){ S.canSolo = false; S.soloRunning = false; renderSolo(); }
             toast((d.code && I18N.en[d.code]) ? t(d.code) : d.message, "err"); break;
     }
 }
@@ -1127,7 +1259,7 @@ function submitAns(idx, btn){
     document.querySelectorAll(".opt").forEach(o => o.classList.add("dis"));
     btn.classList.remove("dis");
     btn.classList.add("pending");
-    send({type:"answer", question_idx:S.curQ.question_idx, answer:idx});
+    send({type: S.solo ? "solo_answer" : "answer", question_idx:S.curQ.question_idx, answer:idx});
 }
 
 // ══════════════════════════════════════════
@@ -1272,7 +1404,7 @@ function startTimer(secs){
         el("timer-row").classList.toggle("warn", rem <= 5);
         if(rem <= 0){
             clearInterval(S.timerInt);
-            revealAnswers(null);
+            if(S.solo) soloTimeout(); else revealAnswers(null);
         }
     }, 1000);
 }
@@ -1892,6 +2024,112 @@ function goBack(){
 function openM(id){ document.getElementById(id).classList.add("open"); }
 function closeM(id){ document.getElementById(id).classList.remove("open"); }
 function bgClose(e, id){ if(e.target === document.getElementById(id)) closeM(id); }
+
+// ══════════════════════════════════════════
+//  ⏳ PLAY ALONE (any time in the room's 24 hours)
+//  The server sends each question, times the answer and scores it like the live game.
+// ══════════════════════════════════════════
+function hoursLeft(){ return Math.max(1, Math.ceil((S.expiresIn || 0) / 3600)); }
+function autoJoinTeam(){
+    if(S.myTeam || !S.teams) return;
+    const mine = Object.entries(S.teams).find(([, tm]) => (tm.players || []).some(p => p.user_id === S.userId));
+    const ids = Object.keys(S.teams);
+    if(!ids.length) return;
+    const tid = mine ? mine[0] : ids.reduce((a, b) => ((S.teams[b].players||[]).length < (S.teams[a].players||[]).length ? b : a));
+    S.myTeam = tid;
+    send({type:"join", user_id:S.userId, username:S.username, first_name:S.firstName, team:tid});
+    el("area-sel").style.display = "none";
+    el("area-lobby").style.display = "block";
+}
+function renderSolo(){
+    const card = el("solo-card"); if(!card) return;
+    const show = S.canSolo || S.soloRunning;
+    card.style.display = show ? "" : "none";
+    if(show){
+        setText("solo-title", t(S.mode === "duel" ? "soloTitle" : "soloTitleTeam"));
+        setText("solo-sub", t(S.mode === "duel" ? "soloSubDuel" : "soloSubTeam", {h: hoursLeft()}));
+        setText("solo-btn-txt", t(S.soloRunning ? "soloResume" : "soloBtn"));
+    }
+    renderResults();
+}
+function resRow(r, i){
+    const me = r.user_id === S.userId;
+    return `<div class="lb-item${i === 0 ? " top" : ""}${me ? " mine" : ""}">
+        <span class="lb-rank${i < 3 ? " medal" : ""}">${i < 3 ? ["🥇","🥈","🥉"][i] : i + 1}</span>
+        <div class="lb-info">
+            <span class="lb-name">${esc(r.first_name)}${me ? ` <em>· ${esc(t("you"))}</em>` : ""}</span>
+            <span class="lb-team">${r.correct}/${r.total} · ${esc(t(r.how === "live" ? "howLive" : "howSolo"))}</span>
+        </div>
+        <span class="lb-score">${r.score}<small>${esc(t("pts"))}</small></span></div>`;
+}
+function renderResults(){
+    const list = S.results || [];
+    el("res-card").style.display = list.length ? "" : "none";
+    el("res-list").innerHTML = list.map(resRow).join("");
+    const mine = list.some(r => r.user_id === S.userId);
+    setText("res-note", S.mode === "duel" && mine && list.length < 2 ? t("resNoteDuelWait") : "");
+}
+function soloStart(){
+    const b = el("solo-btn"); b.disabled = true;
+    setTimeout(() => { b.disabled = false; }, 3000);
+    try { tg?.HapticFeedback?.impactOccurred("medium"); } catch(e) {}
+    send({type:"solo_start"});
+}
+function showSoloQ(d){
+    S.solo = true;
+    document.body.classList.add("solo");
+    showQ(d);
+    setText("q-meta", t("questionOf", {n: d.question_idx + 1, total: d.total_questions}) + ` · ${d.score} ${t("pts")}`);
+}
+function soloTimeout(){
+    if(S.answered) return;
+    S.answered = true;
+    document.querySelectorAll(".opt").forEach(o => o.classList.add("dis"));
+    send({type:"solo_answer", question_idx:S.curQ.question_idx, answer:null});
+}
+function soloReveal(d){
+    clearInterval(S.timerInt);
+    document.querySelectorAll(".opt").forEach(o => { o.classList.remove("pending"); o.classList.add("dis"); });
+    const mine = S.myAnswerIdx !== null ? el(`opt-${S.myAnswerIdx}`) : null;
+    if(d.is_correct){
+        mine?.classList.add("correct");
+        toast(t("correct", {pts: d.points}), "ok"); ptsPopup(`+${d.points}`);
+        try { tg?.HapticFeedback?.notificationOccurred("success"); } catch(e) {}
+    } else {
+        mine?.classList.add("wrong-sel");
+        toast(t(mine ? "wrong" : "skipped"), "err");
+        try { tg?.HapticFeedback?.notificationOccurred("error"); } catch(e) {}
+    }
+    const right = el(`opt-${d.correct_idx}`);
+    if(right && !right.classList.contains("correct")) right.classList.add("correct");
+    const qi = d.question_idx;
+    if(S.qLog[qi]){
+        S.qLog[qi].correct_idx = d.correct_idx;
+        S.qLog[qi].answers[S.userId] = {name: S.firstName, correct: d.is_correct, pts: d.points, teamColor: "#ffb938"};
+    }
+    setTimeout(() => send({type:"solo_next"}), 1500);
+}
+/** Results only: after playing alone (me), or a closed room (me = null). */
+function showBoard(me){
+    showState("s-board");
+    const list = S.results || [];
+    let title = t("roomClosed"), sub = "", emoji = "🏁";
+    if(me && S.mode === "duel"){
+        if(list.length < 2){ title = t("boardSaved"); sub = t("boardDuelWaitSub", {h: hoursLeft()}); emoji = "⏳"; }
+        else if(list[0].score === list[1].score){ title = t("draw"); emoji = "🤝"; }
+        else if(list[0].user_id === S.userId){ title = t("youWon"); emoji = "🏆"; }
+        else { title = t("duelWin", {name: list[0].first_name}); emoji = "⚔️"; }
+    } else if(me){
+        title = t("boardSaved"); sub = t("boardTeamSub");
+    } else if(S.mode === "duel" && list.length >= 2){
+        title = list[0].score === list[1].score ? t("draw") : t("duelWin", {name: list[0].first_name});
+    }
+    setText("board-emoji", emoji);
+    setText("board-txt", title);
+    setText("board-me", me ? t("myScore", {c: me.correct, n: me.total, s: me.score}) : "");
+    setText("board-sub", sub);
+    el("board-list").innerHTML = list.length ? list.map(resRow).join("") : `<div class="no-p">—</div>`;
+}
 
 // ══════════════════════════════════════════
 //  UTILS

@@ -75,7 +75,8 @@ export type LeaderRow = {
   // with the game on: place in the list (for the card), level, frame, whether the card opens
   pos?: number; level?: number; frame?: number; can_open?: boolean;
   move?: number; new?: boolean;      // ▲▼ places since yesterday (this week); new: not on the board yesterday
-  today?: number;                     // right answers added today (only when above 0)
+  recent?: number;                    // right answers added in the last ~3 hours (only when above 0)
+  uni?: string;                       // the player's university (short name), when picked
 };
 export type PlayerCard = {
   first_name: string; is_me: boolean; rank: number; correct: number; level: number; into: number; need: number;

@@ -135,6 +135,7 @@ function BallWays({ data, onPick }: { data: Data; onPick: () => void }) {
   const avt = () => go({ name: "avtotest", lang: document.documentElement.lang === "ru" ? "ru" : "uz" });
   const rows: [string, TKey, TKey, () => void][] = [
     ["🗓️", "gWayDailyT", "gWayDailyB", () => go({ name: "daily" })],
+    ["✅", "gWayAnyT", "gWayAnyB", () => go({ name: "library" })],
     ["🚗", "gWayAvtT", "gWayAvtB", avt],
     ["📝", "gWayExamT", "gWayExamB", avt],
     ["🩹", "gWayFixT", "gWayFixB", () => go({ name: "mistakes" })],

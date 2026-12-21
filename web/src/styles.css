@@ -1096,6 +1096,11 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .otm-rank small { font-size: .55em; color: var(--text3); margin-left: 2px; }
 .otm-place { font-size: 13px; font-weight: 800; color: var(--accent); }
 
+/* 🏛 a player's university on the players board */
+.lb-row .who { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.pl-uni { font-size: 12px; font-weight: 800; color: var(--text3); max-width: 100%; }
+.otm-step .pl-uni { display: block; text-align: center; margin-top: -2px; }
+
 /* 🎖 "Sertifikatgacha" */
 .otm-cert { grid-column: 1 / -1; margin-top: 12px; display: flex; gap: 10px; align-items: flex-start; padding: 11px 12px;
   border-radius: 14px; background: var(--deep); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); text-align: left; }

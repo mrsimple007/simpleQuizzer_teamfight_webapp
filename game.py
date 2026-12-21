@@ -27,6 +27,7 @@ AVT_BALL = 5               # per right Avtotest answer
 AVT_CAP_FREE = 50
 AVT_CAP_PREMIUM = 100
 EXAM_BALL = 20             # passing an Avtotest exam, once a day
+ANS_BALL_CAP = 100         # +1 ball per right answer in any quiz, 100 a day (owner, 2026-12-21; bot repo src/game.py too)
 FIX_BALL = 5               # per mistake fixed in review
 FIX_CAP = 50
 DAILY_MIN_GAP_MS = 1500    # faster answers count for the streak, not for ball

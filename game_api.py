@@ -9,8 +9,8 @@ import asyncio
 import logging
 import os
 import time
-from datetime import date
-from typing import Any, Callable, Dict, List, Optional
+from datetime import date, timedelta
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -85,6 +85,9 @@ def answer_later(user_id: int, is_correct: bool, avt_quiz_id: Optional[str] = No
     if not enabled():
         prof.bump_activity_later(user_id, 1, 1 if is_correct else 0)
         return
+    if is_correct and phase2():               # +1 ball for my university, 100 a day (owner, 2026-12-21)
+        _later(lambda: _rpc("game_award_ball", {"p_user_id": user_id, "p_ball": 1, "p_kind": "ans",
+                                                "p_kind_cap": game.ANS_BALL_CAP}), "answer ball")
     if is_correct and avt_quiz_id and phase2():
         async def avt():
             cap = game.avt_cap(await is_premium(user_id))
@@ -284,41 +287,75 @@ async def board_moves(rows: List[Dict]) -> Optional[Dict[int, Optional[int]]]:
     return {i: known.get(i) for i in ids}
 
 
-# "+N bugun": right answers each player added today (their activity_days row for today), so the
-# board shows who is climbing. Kept 60 s: it moves with every answer, the board is opened a lot.
-_today: Dict[str, Any] = {"day": None, "at": 0.0, "vals": {}}
-TODAY_TTL = 60
+# "+N": right answers each player added in about the last 3 hours (owner, 2026-12-21: not "today",
+# which on Monday equals the week total). activity_days has days only, so the board's own numbers
+# are kept: a snapshot of {user_id: week's right answers} every 10 minutes, in memory (one
+# process). The gain is measured against the oldest snapshot of the same week that is at most
+# about 3 hours old, once it is at least an hour old; after a restart chips come back in an hour.
+RECENT_WINDOW = 3 * 3600
+RECENT_MIN_AGE = 3600
+SNAP_EVERY = 600
+_snaps: List[Tuple[float, str, Dict[int, int]]] = []
 
 
-async def board_today(rows: List[Dict]) -> Dict[int, int]:
-    """{user_id: right answers today} for the rows (0 if none). {} if it can't be read."""
+def board_recent(rows: List[Dict], now: Optional[float] = None) -> Dict[int, int]:
+    """{user_id: right answers gained in the last ~3 hours} for rows on both boards; > 0 only."""
+    now = time.time() if now is None else now
     today = prof.today_tashkent()
+    week = (today - timedelta(days=today.weekday())).isoformat()
+    cur = {int(r["user_id"]): int(r.get("correct") or 0) for r in rows if r.get("user_id") is not None}
+    while _snaps and (now - _snaps[0][0] > RECENT_WINDOW + SNAP_EVERY or _snaps[0][1] != week):
+        _snaps.pop(0)
+    if not _snaps or now - _snaps[-1][0] >= SNAP_EVERY:
+        _snaps.append((now, week, dict(cur)))
+    else:                                   # players first seen in this 10 minutes join the last snapshot
+        for uid, c in cur.items():
+            _snaps[-1][2].setdefault(uid, c)
+    base = next((s for s in _snaps if now - s[0] <= RECENT_WINDOW + SNAP_EVERY), None)
+    if base is None or now - base[0] < RECENT_MIN_AGE:
+        return {}
+    return {uid: c - base[2][uid] for uid, c in cur.items() if uid in base[2] and c > base[2][uid]}
+
+
+# 🏛 each player's university (short name) on the players board; none when not picked.
+_unis_of: Dict[str, Any] = {"at": 0.0, "vals": {}}
+UNIS_TTL = 300
+
+
+async def board_unis(rows: List[Dict]) -> Dict[int, str]:
+    """{user_id: university short name} for the rows that picked one. {} if it can't be read."""
+    import game2_api
     ids = [int(r["user_id"]) for r in rows if r.get("user_id") is not None]
-    fresh = _today["day"] == today and time.time() - float(_today["at"]) < TODAY_TTL
-    if not fresh or len(_today["vals"]) > PREV_CACHE_MAX:
-        _today.update(day=today, at=time.time(), vals={})
-    vals: Dict[int, int] = _today["vals"]
+    if time.time() - float(_unis_of["at"]) > UNIS_TTL or len(_unis_of["vals"]) > PREV_CACHE_MAX:
+        _unis_of.update(at=time.time(), vals={})
+    vals: Dict[int, Optional[int]] = _unis_of["vals"]
     missing = [i for i in ids if i not in vals][:200]
     if missing:
         try:
-            r = await lib._run(lambda: lib._sb().table("activity_days_simplequiz").select("user_id,correct")
-                               .eq("day", today.isoformat()).in_("user_id", missing).execute())
+            r = await lib._run(lambda: lib._sb().table("game_profile_simplequiz").select("user_id,university_id")
+                               .in_("user_id", missing).execute())
         except Exception as e:
-            logger.warning(f"[GAME] today's answers unavailable: {type(e).__name__}")
+            logger.warning(f"[GAME] players' universities unavailable: {type(e).__name__}")
             return {}
-        got = {int(x["user_id"]): int(x.get("correct") or 0) for x in (r.data or [])}
+        got = {int(x["user_id"]): x.get("university_id") for x in (r.data or [])}
         for i in missing:
-            vals[i] = got.get(i, 0)
-    return {i: vals.get(i, 0) for i in ids}
+            vals[i] = int(got[i]) if got.get(i) else None
+    try:
+        short = {int(u["id"]): (u.get("short") or u.get("name") or "") for u in await game2_api.universities()}
+    except Exception as e:
+        logger.warning(f"[GAME] university list unavailable: {type(e).__name__}")
+        return {}
+    return {i: short[vals[i]] for i in ids if vals.get(i) and short.get(vals[i])}
 
 
 def board_view(rows: List[Dict], prev: Optional[Dict[int, Optional[int]]] = None,
-               today: Optional[Dict[int, int]] = None) -> List[Dict]:
+               recent: Optional[Dict[int, int]] = None, unis: Optional[Dict[int, str]] = None) -> List[Dict]:
     """What the app may see: rank, first name, score, level, frame, and whether a card opens.
     `pos` is the row's place in this list; the card route checks it against the name.
     With `prev` (board_moves): `move` = places gained since yesterday (negative: lost),
-    `new` = not on the board yesterday. With `today` (board_today): `today` = right answers
-    added today, when above 0. Never the user id."""
+    `new` = not on the board yesterday. With `recent` (board_recent): `recent` = right answers
+    added in the last ~3 hours, when above 0. With `unis` (board_unis): `uni` = the player's
+    university short name, when picked. Never the user id."""
     out = []
     for pos, r in enumerate(rows):
         me = bool(r.get("is_me"))
@@ -332,8 +369,10 @@ def board_view(rows: List[Dict], prev: Optional[Dict[int, Optional[int]]] = None
                 row["new"] = True
             else:
                 row["move"] = before - row["rank"]
-        if today and r.get("user_id") is not None and today.get(int(r["user_id"]), 0) > 0:
-            row["today"] = min(int(today[int(r["user_id"])]), row["correct"])
+        if recent and r.get("user_id") is not None and recent.get(int(r["user_id"]), 0) > 0:
+            row["recent"] = min(int(recent[int(r["user_id"])]), row["correct"])
+        if unis and r.get("user_id") is not None and unis.get(int(r["user_id"])):
+            row["uni"] = str(unis[int(r["user_id"])])[:16]
         out.append(row)
     return out
 

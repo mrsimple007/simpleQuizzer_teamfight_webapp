@@ -184,7 +184,7 @@ def build_router(current_user: Callable) -> APIRouter:
                 rows = await game_api.week_board(uid, LEADERBOARD_SIZE)
                 return {"week_start": week_start,
                         "rows": game_api.board_view(rows, await game_api.board_moves(rows),
-                                                    await game_api.board_today(rows))}
+                                                    game_api.board_recent(rows), await game_api.board_unis(rows))}
             except Exception as e:
                 logger.warning(f"[PROFILE] game board unavailable, plain board: {e}")
         try:

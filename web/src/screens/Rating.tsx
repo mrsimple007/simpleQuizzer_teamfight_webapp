@@ -196,10 +196,14 @@ function Players({ board, me, onStale }: { board: LeaderRow[] | null; me: Me; on
                 {r.level != null
                   ? <GameAvatar letter={initial(r.first_name)} level={r.level} frame={r.frame} size={34} ring={false} photo={r.pos != null ? photos[r.pos] : undefined} />
                   : <span className="avatar" aria-hidden="true" style={{ width: 34, height: 34, fontSize: 15 }}>{initial(r.first_name)}</span>}
-                <span className="who ellipsis">{shownName(r.first_name)}{r.is_me ? ` (${t("lbYou")})` : ""}</span>
+                <span className="who">
+                  <span className="ellipsis">{shownName(r.first_name)}{r.is_me ? ` (${t("lbYou")})` : ""}</span>
+                  {r.uni && <span className="pl-uni ellipsis">🏛 {r.uni}</span>}
+                </span>
                 <span className="sc num">
                   <span>{around[0]}<CountUp value={r.correct} delay={rowDelay(i)} ms={700} />{around[1]}</span>
-                  {!!r.today && <span className="rt-today" style={{ animationDelay: `${rowDelay(i) + 500}ms` }}>{t("rtToday", { n: r.today })}</span>}
+                  {!!r.recent && <span className="rt-today" title={t("rtRecentHint", { n: r.recent })} aria-label={t("rtRecentHint", { n: r.recent })}
+                    style={{ animationDelay: `${rowDelay(i) + 500}ms` }}>{t("rtRecent", { n: r.recent })}</span>}
                 </span>
                 {r.can_open && <span className="muted" aria-hidden="true"><Icon name="chevron" /></span>}
               </>
@@ -252,10 +256,12 @@ function PlayerStep({ r, place, onClick, photo }: { r: LeaderRow; place: number;
           : <span className="avatar" aria-hidden="true" style={{ width: 48, height: 48, fontSize: 20 }}>{letter}</span>}
       </span>
       <span className="nm ellipsis">{shownName(r.first_name)}{r.is_me ? ` (${t("lbYou")})` : ""}</span>
-      {(r.move || r.new || r.today)
+      {r.uni && <span className="pl-uni ellipsis">🏛 {r.uni}</span>}
+      {(r.move || r.new || r.recent)
         ? <span className="rt-chips">
             <MoveChip move={r.move} isNew={r.new} delay={at + 700} />
-            {!!r.today && <span className="rt-today" style={{ animationDelay: `${at + 800}ms` }}>{t("rtToday", { n: r.today })}</span>}
+            {!!r.recent && <span className="rt-today" title={t("rtRecentHint", { n: r.recent })} aria-label={t("rtRecentHint", { n: r.recent })}
+              style={{ animationDelay: `${at + 800}ms` }}>{t("rtRecent", { n: r.recent })}</span>}
           </span>
         : null}
       <span className="block" style={{ animationDelay: `${at}ms` }}>

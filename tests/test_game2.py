@@ -238,6 +238,22 @@ def test_avt_ball_uses_premium_cap(hooks, monkeypatch):
                    {"p_user_id": 2, "p_quiz_id": "quiz-b", "p_ball": 5, "p_cap": 100}]
 
 
+def test_right_answer_gives_one_ball(hooks, monkeypatch):
+    async def prem(uid):
+        return False
+    monkeypatch.setattr(game_api, "is_premium", prem)
+    _in_loop(lambda: game_api.answer_later(1, True, None))          # any quiz
+    _in_loop(lambda: game_api.answer_later(2, False, None))         # wrong: nothing
+    _in_loop(lambda: game_api.answer_later(3, True, "quiz-a"))      # Avtotest: +5 and +1
+    ans = [p for n, p in hooks if n == "game_award_ball" and p["p_kind"] == "ans"]
+    assert ans == [{"p_user_id": 1, "p_ball": 1, "p_kind": "ans", "p_kind_cap": 100},
+                   {"p_user_id": 3, "p_ball": 1, "p_kind": "ans", "p_kind_cap": 100}]
+    hooks.clear()
+    monkeypatch.setattr(game_api, "phase2", lambda: False)
+    _in_loop(lambda: game_api.answer_later(1, True, None))
+    assert not [n for n, p in hooks if n == "game_award_ball"]      # phase 2 off: no ball
+
+
 def test_exam_and_fix_ball(hooks):
     _in_loop(lambda: game_api.finish_later(1, 19, 20, exam_passed=True))
     _in_loop(lambda: game_api.mistake_fixed_later(1))

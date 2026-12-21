@@ -59,7 +59,6 @@ export function OtmPanel({ data, onChanged, join, req }: { data: Data; onChanged
   return (
     <>
       <OtmHero month={data.month} cert={data.cert} uni={data.mine ? data.mine.short || data.mine.name : ""} />
-      <BallWays data={data} onPick={() => setPicking(true)} />
       {/* 🏆 the rating: it's what the tab is about */}
       {ranked.length === 0 ? (
         <div className="rt-empty"><span aria-hidden="true">🏛</span><p>{t("gOtmEmpty")}</p></div>
@@ -89,6 +88,8 @@ export function OtmPanel({ data, onChanged, join, req }: { data: Data; onChanged
         </>
       )}
       {data.mine && !mineOnBoard && <p className="label" style={{ textAlign: "center" }}>{t("gOtmNotYet")}</p>}
+      {/* ⚡ how to earn ball: right under the ranking */}
+      <BallWays data={data} onPick={() => setPicking(true)} />
 
       <OtmInvite data={data} />
 
@@ -129,7 +130,7 @@ export function OtmPanel({ data, onChanged, join, req }: { data: Data; onChanged
   );
 }
 
-// ── ⚡ how to earn ball, at the top of OTMlar: every row opens the place that gives it (owner, 2026-12-21) ──
+// ── ⚡ how to earn ball, right under the university ranking: every row opens the place that gives it (owner, 2026-12-21) ──
 function BallWays({ data, onPick }: { data: Data; onPick: () => void }) {
   const avt = () => go({ name: "avtotest", lang: document.documentElement.lang === "ru" ? "ru" : "uz" });
   const rows: [string, TKey, TKey, () => void][] = [

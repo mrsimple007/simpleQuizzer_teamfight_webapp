@@ -1,7 +1,7 @@
 # OTMlar: how to earn ball at the top, 0-ball universities collapsed, place out of N
 
 ## What
-- A "⚡ Universitetingizga ball yig'ing" card right under the hero. Each row opens the place that gives ball:
+- A "⚡ Universitetingizga ball yig'ing" card right under the university ranking (owner: ranking first). Each row opens the place that gives ball:
   - Kunlik 10 (+10 a right answer);
   - Avtotest (+5 a right answer);
   - passing the exam (+20, on the Avtotest screen);

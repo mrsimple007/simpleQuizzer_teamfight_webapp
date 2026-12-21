@@ -25,6 +25,9 @@ _board: Dict[str, object] = {"at": 0.0, "rows": []}
 _unis: Dict[str, object] = {"at": 0.0, "rows": []}
 _month: Dict[str, object] = {"at": 0.0, "rows": None}
 STUDENTS = 20
+CERT_TTL = 300                      # cert_month_cut reads every student's month: cache it for 5 minutes
+CERT_TEAM_MIN = 300                 # bot repo migrations/2026-12-24_certificates.sql: a team certificate needs 300 ball
+_cut: Dict[str, object] = {"at": 0.0, "month": None, "cut": None}
 
 
 async def otm_board() -> List[Dict]:
@@ -49,6 +52,40 @@ async def otm_month_top(n: int = 3) -> Optional[List[Dict]]:
     if rows is None:
         return None
     return [{**uni_view(b), "rank": int(b["rank"]), "score": int(b["score"])} for b in rows if int(b["score"]) > 0][:n]
+
+
+async def cert_cut(month: str) -> Optional[Dict]:
+    """🎖 The month's 3rd-place ball and top 3 universities. None before the 2026-12-24 migration."""
+    if _cut["month"] != month or time.time() - float(_cut["at"]) >= CERT_TTL:
+        try:
+            cut = await g._rpc("cert_month_cut", {"p_month": month})
+        except Exception as e:
+            logger.warning(f"[GAME2] cert_month_cut unavailable: {type(e).__name__}")
+            cut = None
+        _cut.update(at=time.time(), month=month, cut=cut if isinstance(cut, dict) else None)
+    return _cut["cut"]
+
+
+async def cert_progress(uid: int, uni_id: Optional[int], today) -> Optional[Dict]:
+    """🎖 "Sertifikatgacha": how far the user is from a certificate this month (owner, 2026-12-21:
+    the month's top 3 students; every member of the top 3 universities with 300+ ball)."""
+    if not uni_id:
+        return None
+    month = today.replace(day=1).isoformat()
+    cut = await cert_cut(month)
+    if cut is None:
+        return None
+    try:
+        ball = int(await g._rpc("cert_my_month", {"p_month": month, "p_user_id": uid}) or 0)
+    except Exception as e:
+        logger.warning(f"[GAME2] cert_my_month unavailable: {type(e).__name__}")
+        return None
+    third = int(cut.get("third_ball") or 0)
+    full = int(cut.get("top_count") or 0) >= 3
+    in_top = ball > 0 and (ball >= third if full else True)
+    team = next((int(u["place"]) for u in cut.get("unis") or [] if int(u["id"]) == int(uni_id)), None)
+    return {"ball": ball, "top_gap": 0 if in_top else max(1, third - ball + 1),
+            "team_place": team, "team_min": CERT_TEAM_MIN}
 
 
 def month_end(today) -> str:
@@ -301,6 +338,7 @@ def build_router(current_user: Callable) -> APIRouter:
             "ball_today": int(counts.get("b_total") or 0), "ball_cap": game.BALL_TOTAL_CAP,
             "month": ({"top": top, "ends": month_end(today)} if (top := await otm_month_top()) is not None else None),
             "invites": await my_invites(uid) if mine else None,
+            "cert": await cert_progress(uid, mine_id, today) if mine else None,
         }
 
     @router.get("/otm/{uni_id}")

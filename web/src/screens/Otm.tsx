@@ -55,7 +55,7 @@ export function OtmPanel({ data, onChanged, join, req }: { data: Data; onChanged
 
   return (
     <>
-      <OtmHero month={data.month} />
+      <OtmHero month={data.month} cert={data.cert} uni={data.mine ? data.mine.short || data.mine.name : ""} />
       {/* 🏆 the rating first: it's what the tab is about */}
       {data.board.length === 0 ? (
         <div className="rt-empty"><span aria-hidden="true">🏛</span><p>{t("gOtmEmpty")}</p></div>
@@ -129,7 +129,7 @@ export function OtmPanel({ data, onChanged, join, req }: { data: Data; onChanged
 }
 
 // ── 🏆 "fight for your university": weekly board, monthly winners (owner, 2026-12-20) ──
-function OtmHero({ month }: { month?: Data["month"] }) {
+function OtmHero({ month, cert, uni }: { month?: Data["month"]; cert?: Data["cert"]; uni: string }) {
   const left = month ? Math.max(0, Math.round((new Date(month.ends + "T23:59:59+05:00").getTime() - Date.now()) / 86_400_000)) : 0;
   return (
     <section className="otm-fight" aria-label={t("otmHeroTitle")}>
@@ -151,7 +151,37 @@ function OtmHero({ month }: { month?: Data["month"] }) {
           <span className="left">{left === 0 ? t("otmMonthLastDay") : t("otmMonthLeft", { n: left })}</span>
         </div>
       )}
+      {cert && <CertLine cert={cert} uni={uni} />}
     </section>
+  );
+}
+
+// ── 🎖 "Sertifikatgacha": how far this month's certificates are (owner, 2026-12-21) ──
+function CertLine({ cert, uni }: { cert: NonNullable<Data["cert"]>; uni: string }) {
+  const need = Math.max(0, cert.team_min - cert.ball);
+  const team = cert.team_place
+    ? need === 0
+      ? t("certTeamOk", { uni, min: cert.team_min })
+      : t("certTeamGap", { uni, place: cert.team_place, n: money(need) })
+    : t("certTeamOut", { uni, min: cert.team_min });
+  const pct = Math.min(100, Math.round((cert.ball / cert.team_min) * 100));
+  return (
+    <div className="otm-cert">
+      <span className="seal" aria-hidden="true">🎖</span>
+      <div className="body">
+        <b className="title">{t("certTitle")}</b>
+        <span className={cert.top_gap === 0 ? "line ok" : "line"}>
+          {cert.top_gap === 0 ? t("certTopIn") : t("certTopGap", { n: money(cert.top_gap) })}
+        </span>
+        <span className={cert.team_place && need === 0 ? "line ok" : "line"}>{team}</span>
+        {cert.team_place && need > 0 && (
+          <span className="bar" role="progressbar" aria-valuemin={0} aria-valuemax={cert.team_min} aria-valuenow={cert.ball}>
+            <i style={{ width: `${pct}%` }} />
+          </span>
+        )}
+        <small>{t("certWhen")}</small>
+      </div>
+    </div>
   );
 }
 

@@ -49,6 +49,8 @@ export type Otm = {
   month?: { top: (University & { rank: number; score: number })[]; ends: string } | null;
   // friends who opened the bot from my link (+5 ⭐ each) / also picked my university (+50 ball each)
   invites?: { joined: number; picked: number } | null;
+  // 🎖 "Sertifikatgacha": ball to the month's top 3, my university's place if it's in the top 3
+  cert?: { ball: number; top_gap: number; team_place: number | null; team_min: number } | null;
 };
 export type UniRequest = { name: string; short?: string | null; region: string; kind: "Davlat" | "Xususiy" | "Filial" | "Boshqa" };
 export type OtmStudent = { pos: number; rank: number; first_name: string; ball: number; is_me: boolean; level: number; frame: number; can_open: boolean };

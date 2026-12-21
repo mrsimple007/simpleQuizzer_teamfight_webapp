@@ -446,3 +446,47 @@ def test_universities_want_refreshes_cache(client, monkeypatch):
     client.get("/api/game/universities?want=7")
     assert len(calls) == 2                                       # a new one: read again
 
+
+
+# ── 🎖 "Sertifikatgacha": the month's top 3 and the 300-ball team line ──
+def _cert_rpc(monkeypatch, cut, mine):
+    base, calls = game_api._rpc, []
+
+    async def rpc(name, params):
+        if name == "cert_month_cut":
+            calls.append(name)
+            if isinstance(cut, Exception):
+                raise cut
+            return cut
+        if name == "cert_my_month":
+            assert params["p_user_id"] == 42 and params["p_month"].endswith("-01")
+            return mine
+        return await base(name, params)
+    monkeypatch.setattr(game_api, "_rpc", rpc)
+    game2_api._cut.update(at=0.0, month=None, cut=None)
+    return calls
+
+
+def test_cert_progress(client, monkeypatch):
+    cut = {"third_ball": 1200, "top_count": 3, "unis": [{"id": 1, "place": 1, "score": 9000}, {"id": 2, "place": 2, "score": 7000}]}
+    calls = _cert_rpc(monkeypatch, cut, 180)
+    c = client.get("/api/game/otm").json()["cert"]
+    assert c == {"ball": 180, "top_gap": 1021, "team_place": 2, "team_min": 300}       # my university (id 2) is 2nd
+    client.get("/api/game/otm")
+    assert calls == ["cert_month_cut"]                                                 # cached
+
+    _cert_rpc(monkeypatch, cut, 1200)
+    assert client.get("/api/game/otm").json()["cert"]["top_gap"] == 0                  # on the 3rd place's ball
+    _cert_rpc(monkeypatch, {**cut, "unis": [{"id": 1, "place": 1, "score": 9000}]}, 50)
+    assert client.get("/api/game/otm").json()["cert"]["team_place"] is None            # not in the top 3
+    _cert_rpc(monkeypatch, {"third_ball": 0, "top_count": 1, "unis": []}, 5)
+    assert client.get("/api/game/otm").json()["cert"]["top_gap"] == 0                  # fewer than 3 with ball: any ball is top 3
+    _cert_rpc(monkeypatch, {"third_ball": 0, "top_count": 1, "unis": []}, 0)
+    assert client.get("/api/game/otm").json()["cert"]["top_gap"] == 1
+
+
+def test_cert_progress_before_the_migration(client, monkeypatch):
+    _cert_rpc(monkeypatch, RuntimeError("function does not exist"), 0)
+    assert client.get("/api/game/otm").json()["cert"] is None
+    _cert_rpc(monkeypatch, None, 0)
+    assert client.get("/api/game/otm").json()["cert"] is None

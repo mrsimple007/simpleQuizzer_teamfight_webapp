@@ -112,10 +112,16 @@ class Badge:
     group: str
     stars: int
     test: Callable[[Dict], bool]
+    secret: bool = False        # shown as "???" until earned
 
 
 def _c(ctx: Dict, key: str) -> int:
     return int((ctx.get("counters") or {}).get(key) or 0)
+
+
+def _s(ctx: Dict, key: str) -> int:
+    """A number from game_badge_stats (duel wins, friends who joined, lifetime ball)."""
+    return int((ctx.get("stats") or {}).get(key) or 0)
 
 
 BADGES: List[Badge] = [
@@ -139,6 +145,28 @@ BADGES: List[Badge] = [
     Badge(17, "level_5", "level", 50, lambda x: x.get("level", 1) >= 5),
     Badge(18, "level_10", "level", 100, lambda x: x.get("level", 1) >= 10),
     Badge(19, "fixed_50", "learn", 50, lambda x: _c(x, "fixed") >= 50),
+    # 2026-12-21: duels, friends, university ball, Kunlik 10 (ctx["stats"]: game_badge_stats)
+    Badge(20, "duel_win", "duel", 30, lambda x: _s(x, "duel_wins") >= 1),
+    Badge(21, "duel_win_10", "duel", 100, lambda x: _s(x, "duel_wins") >= 10),
+    Badge(22, "duel_win_50", "duel", 300, lambda x: _s(x, "duel_wins") >= 50),
+    Badge(23, "invite_3", "otm", 50, lambda x: _s(x, "invites") >= 3),
+    Badge(24, "invite_10", "otm", 150, lambda x: _s(x, "invites") >= 10),
+    Badge(25, "invite_30", "otm", 400, lambda x: _s(x, "invites") >= 30),
+    Badge(26, "ball_500", "otm", 50, lambda x: _s(x, "ball") >= 500),
+    Badge(27, "ball_2000", "otm", 150, lambda x: _s(x, "ball") >= 2000),
+    Badge(28, "ball_10000", "otm", 500, lambda x: _s(x, "ball") >= 10000),
+    Badge(29, "kunlik_7", "kunlik", 50, lambda x: _c(x, "kunlik_done") >= 7),
+    Badge(30, "kunlik_30", "kunlik", 200, lambda x: _c(x, "kunlik_done") >= 30),
+    Badge(31, "kunlik_perfect", "kunlik", 50, lambda x: _c(x, "kunlik_perfect") >= 1),
+    # 2026-12-21, second set
+    Badge(32, "conqueror", "duel", 100, lambda x: _s(x, "uni_beaten") >= 5),
+    Badge(33, "win_streak_3", "duel", 80, lambda x: _s(x, "win_streak") >= 3),
+    Badge(34, "flawless_duel", "duel", 50, lambda x: _s(x, "flawless") >= 1),
+    Badge(35, "champion_week", "otm", 150, lambda x: _s(x, "champion") >= 1),
+    Badge(36, "certificate", "otm", 200, lambda x: _s(x, "certificates") >= 1),
+    Badge(37, "kunlik_early", "kunlik", 50, lambda x: _c(x, "kunlik_early") >= 1),
+    Badge(38, "author_50", "create", 150, lambda x: _s(x, "author_players") >= 50),
+    Badge(39, "comeback", "streak", 50, lambda x: _c(x, "kunlik_comeback") >= 1, secret=True),
 ]
 _BY_BIT = {b.bit: b for b in BADGES}
 assert len(_BY_BIT) == len(BADGES), "badge bits must be unique"
@@ -166,7 +194,8 @@ def badge_keys(bits: int) -> List[str]:
 
 
 def badges_view(held: int) -> List[Dict]:
-    return [{"key": b.key, "group": b.group, "stars": b.stars, "earned": bool(held & (1 << b.bit))} for b in BADGES]
+    return [{"key": b.key, "group": b.group, "stars": b.stars, "earned": bool(held & (1 << b.bit)),
+             **({"secret": True} if b.secret else {})} for b in BADGES]
 
 
 def next_gift_step(gift_step: int, gift_day: Optional[date], frozen: Iterable[date], today: date) -> Dict:

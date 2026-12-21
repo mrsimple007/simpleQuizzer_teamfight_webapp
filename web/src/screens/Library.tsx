@@ -74,6 +74,14 @@ export default function Library({ me }: { me: Me }) {
             </span>
             <span className="art" aria-hidden="true">🗓️</span>
           </button>
+          <button className="otm-banner ud-banner" onClick={() => go({ name: "uniduel" })}>
+            <span className="e" aria-hidden="true">⚔️</span>
+            <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 1, textAlign: "left" }}>
+              <b className="ellipsis">{t("homeDuel")}</b>
+              <span className="ellipsis">{t("homeDuelSub")}</span>
+            </span>
+            <Icon name="chevron" />
+          </button>
           <button className="otm-banner" onClick={() => go({ name: "rating", tab: "otm" })}>
             <span className="e" aria-hidden="true">🏛</span>
             <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 1, textAlign: "left" }}>

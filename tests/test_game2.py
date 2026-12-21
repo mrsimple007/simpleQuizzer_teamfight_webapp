@@ -1,5 +1,6 @@
 """🏛 Gamification phase 2: the OTM rating, "Kunlik 10" and the ball hooks (game2_api, game_api)."""
 import asyncio
+from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -110,7 +111,8 @@ def test_otm_board_and_mine(client):
 def test_otm_invite_counts(client, monkeypatch):
     client.tables["otm_invites_simplequiz"] = [{"rewarded_at": None}, {"rewarded_at": "2026-12-20T10:00:00Z"},
                                                 {"rewarded_at": None}]
-    assert client.get("/api/game/otm").json()["invites"] == {"joined": 3, "picked": 1}
+    monkeypatch.setattr(game2_api.prof, "today_tashkent", lambda: date(2026, 12, 21))
+    assert client.get("/api/game/otm").json()["invites"] == {"joined": 3, "picked": 1, "week": 0, "week_cap": 30}
     q = [e for e in client.log if e[0] == "otm_invites_simplequiz"]
     assert ("otm_invites_simplequiz", "eq", ("inviter_id", 42), {}) in q            # only my own invites
 
@@ -590,7 +592,7 @@ def test_last_answer_notifies_challenger(client, monkeypatch):
     monkeypatch.setattr(game_api, "_rpc", rpc)
     monkeypatch.setattr(game_api, "_later", lambda fn, what: seen.append(what))
     client.post("/api/game/daily/answer", json={"lang": "uz", "idx": 9, "choice": 1})
-    assert seen == ["daily duel notice"]
+    assert seen == ["daily duel notice", "kunlik finished"]
     seen.clear()
     client.post("/api/game/daily/answer", json={"lang": "uz", "idx": 4, "choice": 1})   # answered 5 of 10
     assert seen == []

@@ -77,13 +77,17 @@ export const BADGE_ICON: Record<string, string> = {
   answers_100: "✍️", answers_1000: "🧠", streak_7: "🔥", streak_30: "☄️", streak_100: "🌋",
   creator: "✏️", creator_10: "🖋️", avt_exam: "🚗", early: "🌅", night: "🦉",
   gift_week: "🎁", freeze_used: "🧊", level_5: "⭐", level_10: "🌟", fixed_50: "🩹",
+  duel_win: "⚔️", duel_win_10: "🥇", duel_win_50: "🏆", invite_3: "🤝", invite_10: "📣", invite_30: "🎺",
+  ball_500: "🎓", ball_2000: "🏰", ball_10000: "🌠", kunlik_7: "🗓️", kunlik_30: "📆", kunlik_perfect: "💎",
+  conqueror: "🗺️", win_streak_3: "🔥", flawless_duel: "✨", champion_week: "🥇", certificate: "📜",
+  kunlik_early: "⚡", author_50: "👥", comeback: "🔄",
 };
 
 export function badgeName(key: string): string {
   return t(("b_" + key) as TKey);
 }
 
-const GROUPS: GameBadge["group"][] = ["learn", "streak", "create", "level"];
+const GROUPS: GameBadge["group"][] = ["learn", "kunlik", "duel", "otm", "streak", "create", "level"];
 
 export function BadgeGrid({ badges }: { badges: GameBadge[] }) {
   return (
@@ -96,9 +100,9 @@ export function BadgeGrid({ badges }: { badges: GameBadge[] }) {
             <span className="label">{t(("bg_" + grp) as TKey)}</span>
             <div className="bdg-grid">
               {list.map((b) => (
-                <div key={b.key} className={`bdg ${b.earned ? "on" : ""}`} title={badgeName(b.key)}>
-                  <span className="ic" aria-hidden="true">{BADGE_ICON[b.key] || "🏅"}</span>
-                  <span className="nm">{badgeName(b.key)}</span>
+                <div key={b.key} className={`bdg ${b.earned ? "on" : ""}`} title={b.secret && !b.earned ? t("bSecret") : badgeName(b.key)}>
+                  <span className="ic" aria-hidden="true">{b.secret && !b.earned ? "❔" : BADGE_ICON[b.key] || "🏅"}</span>
+                  <span className="nm">{b.secret && !b.earned ? t("bSecret") : badgeName(b.key)}</span>
                   <span className="st num">{b.earned ? "✓" : `+${b.stars} ⭐`}</span>
                 </div>
               ))}

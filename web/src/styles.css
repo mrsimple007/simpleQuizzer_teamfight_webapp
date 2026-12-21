@@ -1158,3 +1158,35 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .uni-req-kinds button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--deep)); }
 .uni-req .btn-primary { margin-top: 4px; }
 @media (prefers-reduced-motion: reduce) { .otm-fight .cup { animation: none; } }
+
+/* ⚔️ university duels (screens/UniDuel.tsx) and the home banner */
+.ud-banner { border-color: color-mix(in srgb, var(--coral) 45%, var(--line2)); background: linear-gradient(100deg, color-mix(in srgb, var(--coral) 16%, var(--surf)) 0%, var(--surf) 70%); }
+.ud-banner b { color: var(--text); }
+.ud-hero .t { font-size: 24px; }
+.ud-rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ud-rules span { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 6px; border-radius: 18px;
+  background: var(--surf); border: 2px solid var(--line2); box-shadow: 0 3px 0 var(--edge); font-size: 12.5px; font-weight: 800; color: var(--text3); }
+.ud-rules b { font-size: 20px; font-weight: 900; color: var(--text); }
+.ud-rules span:first-child b { color: var(--green); }
+.ud-rules span:nth-child(2) b { color: var(--accent); }
+.ud-list, .ud-pick, .ud-friends { display: flex; flex-direction: column; gap: 10px; }
+.ud-pick-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ud-pick-head .bad { color: var(--coral); }
+.ud-search { display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 14px; border-radius: var(--r-ctl);
+  border: 2px solid var(--line2); background: var(--surf); color: var(--text3); }
+.ud-search:focus-within { border-color: var(--accent); }
+.ud-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; color: var(--text); font: inherit; font-size: 16px; font-weight: 700; }
+.ud-unis { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; padding: 2px 2px 6px; }
+.ud-uni { padding: 10px 14px; gap: 12px; }
+.ud-uni:disabled { opacity: 0.55; }
+.ud-rank { min-width: 38px; font-size: 13px; font-weight: 900; color: var(--text3); }
+.ud-go { font-size: 20px; line-height: 1; }
+.ud-need { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; font-weight: 700; color: var(--text2); }
+.ud-row { padding: 12px 14px; gap: 12px; }
+.ud-row.hot { border-color: color-mix(in srgb, var(--accent) 60%, var(--line2)); }
+.ud-row.win .ud-score { color: var(--green); }
+.ud-row.loss .ud-score { color: var(--coral); }
+.ud-vs-mini { font-size: 22px; line-height: 1; }
+.ud-score { font-size: 15px; font-weight: 900; color: var(--text2); }
+.ud-intro { margin: 0 0 10px; padding: 10px 14px; border-radius: 16px; background: var(--surf2); color: var(--text2); font-size: 14px; font-weight: 700; }
+.ud-ball { font-weight: 900; color: var(--accent); }

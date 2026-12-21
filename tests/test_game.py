@@ -100,8 +100,60 @@ def test_badges():
     assert game.earned_bits({}) == 0
     assert game.earned_bits({"counters": {"finished": "x"}}) == 0     # junk never crashes
     stars = game.bit_stars()
-    assert stars[0] == 20 and stars[9] == 500 and len(stars) == 20
+    assert stars[0] == 20 and stars[9] == 500 and len(stars) == 40
     assert len(game.badges_view(1)) == len(game.BADGES) and game.badges_view(1)[0]["earned"]
+
+
+def test_badges_2026_12_21():
+    # duel wins, friends and lifetime ball come from game_badge_stats (ctx["stats"]); Kunlik days are counters
+    ctx = {"stats": {"duel_wins": 10, "invites": 3, "ball": 1999}, "counters": {"kunlik_done": 7, "kunlik_perfect": 1}}
+    keys = set(game.badge_keys(game.earned_bits(ctx)))
+    assert keys == {"duel_win", "duel_win_10", "invite_3", "ball_500", "kunlik_7", "kunlik_perfect"}
+    big = {"stats": {"duel_wins": 50, "invites": 30, "ball": 10000}, "counters": {"kunlik_done": 30}}
+    assert {"duel_win_50", "invite_30", "ball_10000", "kunlik_30"} <= set(game.badge_keys(game.earned_bits(big)))
+    assert game.earned_bits({"stats": {"ball": "junk"}}) == 0
+    assert {b.group for b in game.BADGES} == {"learn", "streak", "create", "level", "duel", "otm", "kunlik"}
+    assert [(b.bit, b.key) for b in game.BADGES[20:23]] == [(20, "duel_win"), (21, "duel_win_10"), (22, "duel_win_50")]
+    assert max(b.bit for b in game.BADGES) < 63                           # the database keeps them in a BIGINT
+
+
+def test_badges_second_set():
+    ctx = {"stats": {"uni_beaten": 5, "win_streak": 3, "flawless": 1, "champion": 1, "certificates": 1,
+                     "author_players": 50},
+           "counters": {"kunlik_early": 1, "kunlik_comeback": 1}}
+    keys = set(game.badge_keys(game.earned_bits(ctx)))
+    assert keys == {"conqueror", "win_streak_3", "flawless_duel", "champion_week", "certificate",
+                    "kunlik_early", "author_50", "comeback"}
+    low = {"stats": {"uni_beaten": 4, "win_streak": 2, "author_players": 49}}
+    assert game.earned_bits(low) == 0
+    view = {b["key"]: b for b in game.badges_view(0)}
+    assert view["comeback"]["secret"] is True and "secret" not in view["conqueror"]
+    assert [(b.bit, b.key) for b in game.BADGES[32:]] == [
+        (32, "conqueror"), (33, "win_streak_3"), (34, "flawless_duel"), (35, "champion_week"),
+        (36, "certificate"), (37, "kunlik_early"), (38, "author_50"), (39, "comeback")]
+
+
+def test_author_reach_only_for_authors_and_cached(monkeypatch):
+    import asyncio
+    calls = []
+
+    async def rpc(name, params):
+        calls.append(name)
+        return 73
+    monkeypatch.setattr(game_api, "_rpc", rpc)
+    monkeypatch.setattr(game_api, "phase2", lambda: True)
+    game_api._reach_cache.clear()
+    assert asyncio.run(game_api.author_reach(5, {"finished": 9})) == {}          # made no quiz: no query
+    assert asyncio.run(game_api.author_reach(5, {"created": "x"})) == {}
+    assert asyncio.run(game_api.author_reach(5, {"created": 2})) == {"author_players": 73}
+    assert asyncio.run(game_api.author_reach(5, {"created": 2})) == {"author_players": 73}
+    assert calls == ["game_author_reach"]
+
+    async def broken(name, params):
+        raise RuntimeError("statement timeout")
+    monkeypatch.setattr(game_api, "_rpc", broken)
+    game_api._reach_cache.clear()
+    assert asyncio.run(game_api.author_reach(6, {"created": 1})) == {}
 
 
 def test_badge_bits_are_stable():
@@ -229,6 +281,7 @@ def test_state_uses_a_freeze_and_pays_new_badges(client, monkeypatch):
     monkeypatch.setattr(game_api.prof, "today_tashkent", lambda: TODAY)
     monkeypatch.setattr(game_api, "_profile_row", profile_row)
     monkeypatch.setattr(game_api, "_rpc", rpc)
+    game_api._stats_cache.clear()
     s = client.get("/api/game").json()
     assert s["frozen_today"] == [days(1)[0].isoformat()] and s["freezes"] == 0
     assert s["streak"]["current"] == 2
@@ -236,7 +289,24 @@ def test_state_uses_a_freeze_and_pays_new_badges(client, monkeypatch):
     assert s["new_badges"] == ["first_quiz"] and s["stars"] == 50
     assert s["gift"]["step"] == 3 and s["gift"]["claimed_today"] is False
     names = [n for n, _ in calls]
-    assert names == ["game_use_freezes", "game_award", "game_grant"]
+    assert names == ["game_use_freezes", "game_award", "game_badge_stats", "game_grant"]
+    calls.clear()
+    client.get("/api/game")
+    assert "game_badge_stats" not in [n for n, _ in calls]               # cached for a minute
+
+
+def test_badge_stats_failure_is_empty(monkeypatch):
+    import asyncio
+
+    async def rpc(name, params):
+        raise RuntimeError("function does not exist")
+    monkeypatch.setattr(game_api, "_rpc", rpc)
+    monkeypatch.setattr(game_api, "phase2", lambda: True)
+    game_api._stats_cache.clear()
+    assert asyncio.run(game_api.badge_stats(5)) == {}
+    monkeypatch.setattr(game_api, "phase2", lambda: False)
+    game_api._stats_cache.clear()
+    assert asyncio.run(game_api.badge_stats(5)) == {}
 
 
 # ── rating with frames, player cards ────────────────────────────────────────────────

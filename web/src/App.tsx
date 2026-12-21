@@ -20,6 +20,7 @@ import Flashcards from "./screens/Flashcards";
 import { OtmUni, UniPrompt } from "./screens/Otm";
 import Rating from "./screens/Rating";
 import Daily from "./screens/Daily";
+import UniDuel from "./screens/UniDuel";
 
 /** q_<quiz id>, mistakes or create: from a t.me/<bot>/<app>?startapp=… link, or from
  *  /app/?s=… on the bot's web_app buttons (Telegram puts its own launch data in the hash,
@@ -41,6 +42,8 @@ function routeFromStartParam(): Route | null {
   if (/^otmreq_\d{1,5}$/.test(p)) return { name: "rating", tab: "otm", join: Number(p.slice(7)), req: true };   // an admin added my university
   if (p === "rating") return { name: "rating" };
   if (p === "duel") return { name: "battle", duel: true };
+  if (p === "uniduel") return { name: "uniduel" };
+  if (/^ud_\d{1,15}$/.test(p)) return { name: "uniduel", id: Number(p.slice(3)) };       // the bot's "⚔️ Duelni boshlash"
   if (p === "avt_uz" || p === "avt_ru") return { name: "avtotest", lang: p === "avt_ru" ? "ru" : "uz" };
   return null;
 }
@@ -100,6 +103,7 @@ export default function App() {
   if (route.name === "avtotest") return <><Avtotest key={route.lang} lang={route.lang} /><ToastHost /></>;
   if (route.name === "otmUni") return <><OtmUni key={route.id} id={route.id} /><ToastHost /></>;
   if (route.name === "daily") return <><Daily /><ToastHost /></>;
+  if (route.name === "uniduel") return <><UniDuel key={route.id || 0} id={route.id} /><ToastHost /></>;
   if (route.name === "cards") return <><Flashcards key={route.quizId || ""} quizId={route.quizId} /><ToastHost /></>;
 
   const tab = route.name;

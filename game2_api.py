@@ -142,17 +142,56 @@ INVITE_DONE = {
 }
 
 
-async def my_invites(uid: int) -> Optional[Dict]:
-    """Friends who opened the bot from this user's link (joined, +5 ⭐ each) and how many of
-    them also picked the university (picked, +50 ball each). None if it can't be read."""
+INVITE_CAPPED = {   # the friend joined, but the inviter already had 30 friends this week (or 10 today)
+    "uz": "🎉 Do'stingiz {name} <b>{uni}</b> jamoasiga qo'shildi va <b>+20 ball</b> oldi!\n"
+          "Sizning limitingiz to'ldi (haftasiga {cap} ta do'st, kuniga 10 ta). Keyingi do'stlar uchun yana <b>+50</b> beriladi.",
+    "ru": "🎉 Ваш друг {name} присоединился к команде <b>{uni}</b> и получил <b>+20 баллов</b>!\n"
+          "Ваш лимит исчерпан ({cap} друзей в неделю, 10 в день). Скоро за друзей снова будет <b>+50</b>.",
+    "en": "🎉 Your friend {name} joined team <b>{uni}</b> and got <b>+20 points</b>!\n"
+          "You have reached your limit ({cap} friends a week, 10 a day). Soon friends give you <b>+50</b> again.",
+}
+INVITE_WEEK_CAP = 30       # bot repo migrations/2026-12-31_uni_duels_invites_badges.sql
+
+
+def week_start_utc(today):
+    """Monday 00:00 Tashkent (UTC+5) of today's week, as an aware UTC datetime."""
+    from datetime import datetime, time as dtime, timezone
+    monday = today - timedelta(days=today.weekday())
+    return (datetime.combine(monday, dtime(0, 0)) - timedelta(hours=5)).replace(tzinfo=timezone.utc)
+
+
+def _when(x):
+    from datetime import datetime
     try:
-        r = await lib._run(lambda: lib._sb().table("otm_invites_simplequiz").select("rewarded_at")
-                           .eq("inviter_id", int(uid)).limit(1000).execute())
+        return datetime.fromisoformat(str(x).replace("Z", "+00:00").replace(" ", "T"))
+    except ValueError:
+        return None
+
+
+async def my_invites(uid: int) -> Optional[Dict]:
+    """Friends who opened the bot from this user's link (joined, +5 ⭐ each), how many of
+    them also picked the university (picked), and this week's rewarded friends (week, of
+    week_cap; +50 ball each). None if it can't be read."""
+    async def read(cols: str):
+        return await lib._run(lambda: lib._sb().table("otm_invites_simplequiz").select(cols)
+                              .eq("inviter_id", int(uid)).limit(1000).execute())
+    try:
+        try:
+            r = await read("rewarded_at,inviter_ball")
+        except Exception:                          # before the 2026-12-31 migration
+            r = await read("rewarded_at")
     except Exception as e:
         logger.warning(f"[GAME2] invites count failed: {type(e).__name__}")
         return None
     rows = r.data or []
-    return {"joined": len(rows), "picked": sum(1 for x in rows if x.get("rewarded_at"))}
+    start = week_start_utc(prof.today_tashkent())
+    week = 0
+    for x in rows:
+        at = _when(x["rewarded_at"]) if x.get("rewarded_at") else None
+        if at and at.tzinfo and at >= start and (x.get("inviter_ball") is None or int(x["inviter_ball"]) > 0):
+            week += 1
+    return {"joined": len(rows), "picked": sum(1 for x in rows if x.get("rewarded_at")),
+            "week": week, "week_cap": INVITE_WEEK_CAP}
 
 
 async def notify_inviter(token: Optional[str], inviter: int, friend: str, uni: str, ball: int) -> None:
@@ -163,8 +202,10 @@ async def notify_inviter(token: Optional[str], inviter: int, friend: str, uni: s
     import httpx
     try:
         lang = await user_lang(inviter)
-        text = INVITE_DONE.get(lang, INVITE_DONE["uz"]).format(
-            name=_html.escape(friend.split(" ")[0][:32] or "🙂"), uni=_html.escape(uni), ball=int(ball))
+        texts = INVITE_DONE if ball > 0 else INVITE_CAPPED
+        text = texts.get(lang, texts["uz"]).format(
+            name=_html.escape(friend.split(" ")[0][:32] or "🙂"), uni=_html.escape(uni), ball=int(ball),
+            cap=INVITE_WEEK_CAP)
         async with httpx.AsyncClient(timeout=8) as c:
             await c.post(f"https://api.telegram.org/bot{token}/sendMessage",
                          json={"chat_id": inviter, "text": text, "parse_mode": "HTML"})
@@ -468,6 +509,7 @@ def build_router(current_user: Callable) -> APIRouter:
             raise HTTPException(409, r.get("reason") or "failed")
         if int(r["answered"]) >= int(r["total"]) > 0:      # finished: a friend who challenged them hears the result
             g._later(lambda: notify_daily_duel(user.get("_bot_token"), user["id"]), "daily duel notice")
+            g._later(lambda: g._rpc("game_kunlik_finished", {"p_user_id": user["id"]}), "kunlik finished")
         return {"correct": bool(r["correct"]), "answer": int(r["answer"]), "explanation": r.get("explanation") or None,
                 "counted": bool(r["counted"]), "ball_added": int(r.get("ball_added") or 0),
                 "answered": int(r["answered"]), "right": int(r["right"]), "total": int(r["total"])}

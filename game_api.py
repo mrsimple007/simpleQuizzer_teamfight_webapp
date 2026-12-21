@@ -377,6 +377,59 @@ def board_view(rows: List[Dict], prev: Optional[Dict[int, Optional[int]]] = None
     return out
 
 
+_stats_cache: Dict[int, tuple] = {}
+STATS_TTL = 60
+
+
+async def badge_stats(uid: int) -> Dict:
+    """Duel wins, friends who joined, lifetime ball (game_badge_stats), cached a minute per
+    user: the home screen loads the game state on every open. {} if it can't be read
+    (the 2026-12-31 migration may not be run yet): those badges just wait."""
+    if not phase2():
+        return {}
+    hit = _stats_cache.get(uid)
+    now = time.monotonic()
+    if hit and now - hit[0] < STATS_TTL:
+        return hit[1]
+    try:
+        stats = await _rpc("game_badge_stats", {"p_user_id": uid}) or {}
+    except Exception as e:
+        logger.warning(f"[GAME] badge stats failed: {type(e).__name__}")
+        stats = {}
+    if len(_stats_cache) > 5000:
+        _stats_cache.clear()
+    _stats_cache[uid] = (now, stats)
+    return stats
+
+
+_reach_cache: Dict[int, tuple] = {}
+REACH_TTL = 600
+
+
+async def author_reach(uid: int, counters: Dict) -> Dict:
+    """👥 {"author_players": n}: other people who played my quizzes (game_author_reach, reads
+    quiz_attempts). Only for authors, cached 10 minutes. {} on any failure."""
+    try:
+        made = int(counters.get("created") or 0)
+    except (TypeError, ValueError):
+        made = 0
+    if not phase2() or made < 1:
+        return {}
+    hit = _reach_cache.get(uid)
+    now = time.monotonic()
+    if hit and now - hit[0] < REACH_TTL:
+        return hit[1]
+    try:
+        out = {"author_players": int(await _rpc("game_author_reach", {"p_user_id": uid}) or 0)}
+    except Exception as e:
+        logger.warning(f"[GAME] author reach failed: {type(e).__name__}")
+        out = {}
+    if len(_reach_cache) > 5000:
+        _reach_cache.clear()
+    _reach_cache[uid] = (now, out)
+    return out
+
+
 def build_router(current_user: Callable) -> APIRouter:
     router = APIRouter(prefix="/api/game")
 
@@ -412,7 +465,9 @@ def build_router(current_user: Callable) -> APIRouter:
         streak = prof.streak_of(active, today, frozen)
         xp = int(row.get("xp") or 0)
         lvl = game.level_of(xp)
-        ctx = {"counters": row.get("counters") or {}, "best_streak": streak["best"], "level": lvl["level"]}
+        counters = row.get("counters") or {}
+        ctx = {"counters": counters, "best_streak": streak["best"], "level": lvl["level"],
+               "stats": {**await badge_stats(uid), **await author_reach(uid, counters)}}
         held = int(row.get("badges") or 0)
         bits = game.earned_bits(ctx)
         level_paid = int(row.get("level_paid") or 1)

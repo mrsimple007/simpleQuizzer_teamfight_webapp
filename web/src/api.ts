@@ -31,7 +31,7 @@ export type Avtotest = {
 export type PremiumState = { active: boolean; end: string | null; daily_left: number; daily_total: number };
 export type Plan = { key: "1_month" | "3_months" | "6_months" | "1_year"; months: number; price_uzs: number; full_uzs: number; discount_pct: number; per_month_uzs: number; best: boolean };
 export type Streak = { current: number; best: number; today: boolean; week: { day: string; active: boolean; frozen?: boolean }[] };
-export type GameBadge = { key: string; group: "learn" | "streak" | "create" | "level"; stars: number; earned: boolean };
+export type GameBadge = { key: string; group: "learn" | "streak" | "create" | "level" | "duel" | "otm" | "kunlik"; stars: number; earned: boolean; secret?: boolean };
 export type ShopItem = { id: string; price: number; can_buy: boolean; held?: number; max?: number; frame?: number; owned?: boolean; worn?: boolean };
 export type GameState = {
   xp: number; level: number; into: number; need: number; stars: number; freezes: number; frozen_today: string[];
@@ -48,7 +48,7 @@ export type Otm = {
   // 🏆 this month's leaders (weekly board, monthly winners); null before the 2026-12-23 migration
   month?: { top: (University & { rank: number; score: number })[]; ends: string } | null;
   // friends who opened the bot from my link (+5 ⭐ each) / also picked my university (+50 ball each)
-  invites?: { joined: number; picked: number } | null;
+  invites?: { joined: number; picked: number; week?: number; week_cap?: number } | null;
   // 🎖 "Sertifikatgacha": ball to the month's top 3, my university's place if it's in the top 3
   cert?: { ball: number; top_gap: number; team_place: number | null; team_min: number } | null;
 };
@@ -59,6 +59,26 @@ export type DailyPast = { choice: number; correct: boolean; counted: boolean; an
 export type Daily = {
   day: string; lang: string; questions: { idx: number; question: string; options: string[] }[];
   answers: Record<string, DailyPast>; reported: number[];
+};
+// ⚔️ university duels: "won" / "lost" / "draw"; "alone": only I played (+15); "missed": only the rival played; "none": nobody
+export type UdResult = "won" | "lost" | "draw" | "alone" | "missed" | "none";
+export type UdItem = {
+  id: number; side: "from" | "to"; expires_at: string; rival: string; rival_uni: string | null;
+  my_done: boolean; rival_done: boolean; my_right: number; rival_right: number | null; total: number;
+  ball: number; open: boolean; result: UdResult | null;
+};
+export type UdOverview = { items: UdItem[]; sent_today: number; limit: number; my_uni: { id: number; short: string; kind: string } | null };
+export type UdView = {
+  id: number; side: "from" | "to"; lang: string; expires_at: string;
+  questions: { idx: number; question: string; options: string[] }[];
+  answers: Record<string, { choice: number; correct: boolean; answer: number; explanation: string | null }>;
+  me: { uni: string | null; done: boolean; right: number; ball: number };
+  rival: { name: string; uni: string | null; done: boolean; right: number | null };
+  settled: boolean; result: UdResult | null;
+};
+export type UdAnswer = {
+  correct: boolean; answer: number; explanation: string | null; answered: number; right: number; total: number;
+  done: boolean; result?: "won" | "lost" | "draw"; rival_right?: number; ball?: number;
 };
 export type DailyRival = { kind: "friend" | "random"; name: string; uni: string | null; right: number; total: number };
 export type DailyReveal = {
@@ -194,6 +214,10 @@ export const api = {
   dailyReport: (lang: string, idx: number) => call<{ ok: true }>("POST", "/game/daily/report", { lang, idx }),
   dailyRival: () => call<{ rival: DailyRival | null }>("GET", "/game/daily/rival"),
   dailyChallenge: () => call<{ start: string }>("POST", "/game/daily/challenge"),
+  udOverview: () => call<UdOverview>("GET", "/game/uniduel"),
+  udCreate: (to_uni: number) => call<{ id: number; rival: string; rival_uni: string | null }>("POST", "/game/uniduel", { to_uni }),
+  udView: (id: number) => call<UdView>("GET", `/game/uniduel/${id}`),
+  udAnswer: (id: number, idx: number, choice: number) => call<UdAnswer>("POST", `/game/uniduel/${id}/answer`, { idx, choice }),
   remind: (off: boolean) => call<{ remind_off: boolean }>("POST", "/game/remind", { off }),
   avtotestExam: (lang: string) => call<{ quiz_id: string }>("POST", "/avtotest/exam", { lang }),
 };

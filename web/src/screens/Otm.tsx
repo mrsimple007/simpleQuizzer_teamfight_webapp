@@ -269,6 +269,9 @@ export function OtmInvite({ data }: { data?: Data }) {
           ? t("inviteCounts", { n: d.invites.joined, m: d.invites.picked })
           : t("inviteNewOnly")}
       </span>
+      {d.invites?.week_cap != null && (
+        <span className="note num">{t("inviteWeek", { n: d.invites.week ?? 0, cap: d.invites.week_cap })}</span>
+      )}
       <button className="btn btn-primary" onClick={() => shareUni(mine)}>{t("inviteBtn")}</button>
     </section>
   );

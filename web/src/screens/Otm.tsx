@@ -19,11 +19,20 @@ function tone(id: number): string {
   return TONES[id % TONES.length];
 }
 
-export function UniMark({ u, size = 44 }: { u: { id: number; short: string; name: string }; size?: number }) {
+/** A university's logo tile. With `place` 1..3 (this week's top 3, score > 0) it wears the moving
+ *  gold / silver / bronze ring, like the players' top 3 look (ADR 0020). */
+export function UniMark({ u, size = 44, place }: { u: { id: number; short: string; name: string }; size?: number; place?: number | null }) {
   const label = (u.short || u.name).replace(/^(.{0,7}).*$/, "$1");
-  return (
+  const mark = (
     <span className={`uni-mark ${tone(u.id)}`} style={{ width: size, height: size, fontSize: Math.min(size * 0.3, (size * 1.2) / Math.max(label.length, 3)) }}
       aria-hidden="true">{label}</span>
+  );
+  if (!place || place > 3) return mark;
+  return (
+    <span className={`umk p${place}`} aria-hidden="true">
+      {mark}
+      <span className="umk-top" style={{ fontSize: Math.max(13, size * 0.32) }}>{["👑", "🥈", "🥉"][place - 1]}</span>
+    </span>
   );
 }
 
@@ -97,7 +106,7 @@ export function OtmPanel({ data, onChanged, join, req, openPicker }: { data: Dat
       {data.mine ? (
         <section className="otm-mine">
           <button className="otm-mine-main" onClick={() => go({ name: "otmUni", id: data.mine!.id })}>
-            <UniMark u={data.mine} size={54} />
+            <UniMark u={data.mine} size={54} place={data.mine.score > 0 ? data.mine.rank : 0} />
             <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
               <span className="label">{t("gOtmMine")}</span>
               <span className="nm ellipsis">{data.mine.short || data.mine.name}</span>
@@ -303,7 +312,7 @@ function Step({ u, place, mine }: { u: OtmRow; place: number; mine: boolean }) {
         {place === 1
           ? <span className="medal crown" aria-hidden="true">👑</span>
           : <span className="medal" aria-hidden="true">{["🥇", "🥈", "🥉"][place - 1]}</span>}
-        <span className="uni-lift"><UniMark u={u} size={place === 1 ? 62 : 50} /></span>
+        <span className="uni-lift"><UniMark u={u} size={place === 1 ? 62 : 50} place={u.score > 0 ? place : 0} /></span>
       </span>
       <span className="nm ellipsis">{u.short || u.name}</span>
       <MoveChip move={u.move} isNew={u.new} delay={at + 700} />
@@ -321,7 +330,7 @@ function UniRow({ u, i, max, mine, zero }: { u: OtmRow; i: number; max: number; 
     <button className={`lb-row tap in uni-row ${mine ? "me" : ""}`} style={{ "--i": Math.min(i, 12) } as CSSProperties}
       onClick={() => go({ name: "otmUni", id: u.id })}>
       <span className="r num">{zero ? "—" : u.rank}{!zero && <MoveChip move={u.move} isNew={u.new} delay={delay + 380} />}</span>
-      <UniMark u={u} size={36} />
+      <UniMark u={u} size={36} place={!zero && u.score > 0 ? u.rank : 0} />
       <span className="who" style={{ display: "flex", flexDirection: "column", minWidth: 0, gap: 3 }}>
         <span className="ellipsis">{u.short || u.name}</span>
         <span className="uni-bar" aria-hidden="true">
@@ -572,7 +581,7 @@ export function OtmUni({ id }: { id: number }) {
       {data && (
         <>
           <header className="otm-uni-head">
-            <UniMark u={data} size={72} />
+            <UniMark u={data} size={72} place={data.score > 0 ? data.rank : 0} />
             <h1>{data.short || data.name}</h1>
             <p className="dim">{data.name}</p>
             <span className="label">{data.region} · {t(("uniKind_" + ((KINDS as readonly string[]).includes(data.kind) ? data.kind : "Boshqa")) as TKey)}</span>
@@ -608,7 +617,8 @@ export function StudentList({ id, students, onStale }: { id: number; students: O
           const inner = (
             <>
               <span className={`r num ${s.rank <= 3 ? "medal" : ""}`}>{s.rank <= 3 ? ["🥇", "🥈", "🥉"][s.rank - 1] : s.rank}</span>
-              <GameAvatar letter={initial(s.first_name)} level={s.level} frame={s.frame} size={34} ring={false} photo={photos[s.pos]} still={boardStill(s.frame, s.rank)} />
+              <GameAvatar letter={initial(s.first_name)} level={s.level} frame={s.frame} size={34} ring={false} photo={photos[s.pos]}
+                place={s.place} uniPlace={s.uni_place} still={boardStill(s.frame, s.rank, !!(s.place || s.uni_place))} />
               <span className="who ellipsis">{shownName(s.first_name)}<NameEmoji id={s.emoji} />{s.is_me ? ` (${t("lbYou")})` : ""}</span>
               <span className="sc num" style={{ color: "var(--accent)" }}>{t("ballN", { n: s.ball })}</span>
               {s.can_open && <span className="muted" aria-hidden="true"><Icon name="chevron" /></span>}

@@ -620,6 +620,43 @@ a { color: inherit; text-decoration: none; }
 .gav.fr-11::before { background: conic-gradient(#7a0c14, #ff4b4b, #ffd0c8, #b3121f, #ff4b4b, #7a0c14); animation: flame-spin 3s linear infinite; }
 .gav.fr-12::before { background: conic-gradient(#ffe58a, #7cc63c, #ffd25a, #3f8f1d, #fff3b0, #ffe58a); animation: flame-spin 4s linear infinite; }
 .gav.fr-13::before { background: conic-gradient(#0b3d4a, #3fd0c9, #ffd76a, #0b3d4a, #3fd0c9, #ffd76a); animation: flame-spin 5s linear infinite; }
+/* 🥇 live top 3 look (ADR 0020): covers the bought frame. p = players' top 3, u = top 3 university member */
+.gav.fr-p1::before { background: conic-gradient(#fff3b0, #ffc93c, #b8740a, #ffe58a, #cf8712, #fff3b0); animation: flame-spin 3s linear infinite; }
+.gav.fr-p2::before { background: conic-gradient(from 30deg, #66717d, #f7fbff, #95a1ad, #ffffff, #77838f, #dfe6ee, #66717d); }
+.gav.fr-p3::before { background: conic-gradient(from 30deg, #6b3b18, #e8a56a, #8a5426, #ffd0a0, #7a4520, #d9925a, #6b3b18); }
+.gav.fr-u1::before { background: conic-gradient(#ffe58a, #2f7fd6, #ffc93c, #1d5fa8, #ffe58a); animation: flame-spin 5s linear infinite; }
+.gav.fr-u2::before { background: conic-gradient(#f7fbff, #2f7fd6, #c3ccd6, #1d5fa8, #f7fbff); }
+.gav.fr-u3::before { background: conic-gradient(#e8a56a, #2f7fd6, #b06a35, #1d5fa8, #e8a56a); }
+.gav.fr-p1, .gav.fr-u1 { --fxg: rgba(255, 201, 60, 0.95); }
+.gav.fr-p2, .gav.fr-u2 { --fxg: rgba(230, 240, 255, 0.85); }
+.gav.fr-p3, .gav.fr-u3 { --fxg: rgba(232, 165, 106, 0.85); }
+.gav:is(.fr-p1, .fr-p2, .fr-p3, .fr-u1, .fr-u2, .fr-u3) .fx::before { inset: 0;
+  background: conic-gradient(transparent 0 250deg, rgba(255, 255, 255, 0) 262deg, rgba(255, 255, 255, 0.9) 290deg, rgba(255, 255, 255, 0) 318deg, transparent 318deg);
+  animation: flame-spin 2.2s linear infinite; }
+.gav:is(.fr-p1, .fr-p2, .fr-p3, .fr-u1, .fr-u2, .fr-u3) .fx::after { inset: -2px; opacity: 0.35;
+  box-shadow: 0 0 12px 3px var(--fxg); animation: fx-glow 2s ease-in-out infinite; }
+.gav .fx-uni[class*="up-u"] { left: -4px; transform: none; }
+.gav .fx-uni.up-u1 { background: linear-gradient(160deg, #ffe58a, #d8920f); color: #2b1a00; }
+.gav .fx-uni.up-u2 { background: linear-gradient(160deg, #ffffff, #9aa7b4); color: #1d2630; }
+.gav .fx-uni.up-u3 { background: linear-gradient(160deg, #f3b47e, #b06a35); color: #2a1505; }
+.pc-frame.top-p1 { background: linear-gradient(90deg, rgba(255, 201, 60, 0.3), rgba(255, 140, 40, 0.2)); color: #ffd27a; }
+.pc-frame.top-p2 { background: rgba(230, 240, 255, 0.14); color: #e6edf3; }
+.pc-frame.top-p3 { background: rgba(232, 165, 106, 0.18); color: #f0b07a; }
+/* 🏛 top 3 universities: the logo tile wears a moving metal ring (ADR 0020) */
+@property --ua { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes ua-spin { to { --ua: 360deg; } }
+.umk { position: relative; display: inline-flex; flex-shrink: 0; padding: 4px; border-radius: 32%; isolation: isolate;
+  background: conic-gradient(from var(--ua), var(--m1), var(--m2), var(--m3), var(--m2), var(--m1)); animation: ua-spin 3.5s linear infinite; }
+.umk.p1 { --m1: #fff3b0; --m2: #ffc93c; --m3: #b8740a; --mg: rgba(255, 201, 60, 0.9); }
+.umk.p2 { --m1: #ffffff; --m2: #c3ccd6; --m3: #6b7885; --mg: rgba(230, 240, 255, 0.75); }
+.umk.p3 { --m1: #ffd0a0; --m2: #d9925a; --m3: #6e3f1c; --mg: rgba(232, 165, 106, 0.8); }
+.umk::after { content: ""; position: absolute; inset: -2px; border-radius: 34%; z-index: -1; box-shadow: 0 0 14px 3px var(--mg); opacity: 0.4; animation: fx-glow 2.2s ease-in-out infinite; }
+.umk .uni-mark { position: relative; z-index: 1; }
+.umk-top { position: absolute; top: -32%; left: 50%; transform: translateX(-50%); z-index: 2; line-height: 1; animation: fx-bob 2s ease-in-out infinite; }
+.who-top .umk-top { display: none; }
+@media (prefers-reduced-motion: reduce) { .umk, .umk::after, .umk-top { animation: none; } }
+/* the podium already has its crown and medals above the avatar */
+.who-top .gav .fx-top { display: none; }
 .gav .fx { position: absolute; inset: 5px; border-radius: 50%; pointer-events: none; }
 .gav.bare .fx { inset: 4px; }
 .gav .fx::before, .gav .fx::after { content: ""; position: absolute; border-radius: 50%; }

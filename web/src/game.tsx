@@ -195,9 +195,10 @@ export function MoveChip({ move, isNew, delay = 0 }: { move?: number; isNew?: bo
 // ── 🛍 frames and name emoji (ids are the server's: game.py FRAMES / EARN_FRAMES / EMOJI) ──
 
 /** Sparkles (✦) drawn around a frame, and which frames get orbiting lights or a top mark. */
-const SPARKS: Record<number, number> = { 3: 2, 4: 2, 5: 4, 7: 3, 8: 3, 9: 4, 11: 2, 12: 4, 13: 3 };
-const ORBIT = new Set([9, 12]);
-const TOP: Record<number, string> = { 9: "👑", 11: "⚔️", 12: "🏆", 13: "⭐" };
+// keys: frame ids, and p1..p3 (this week's top 3) / u1..u3 (a top 3 university's member, 100+ ball)
+const SPARKS: Record<string, number> = { 3: 2, 4: 2, 5: 4, 7: 3, 8: 3, 9: 4, 11: 2, 12: 4, 13: 3, p1: 4, p2: 3, p3: 2, u1: 3, u2: 2, u3: 2 };
+const ORBIT = new Set(["9", "12", "p1"]);
+const TOP: Record<string, string> = { 9: "👑", 11: "⚔️", 12: "🏆", 13: "⭐", p1: "👑", p2: "🥈", p3: "🥉", u1: "🏛", u2: "🏛", u3: "🏛" };
 export const EMOJI_CHAR: Record<number, string> = { 1: "📚", 2: "☕", 3: "🎯", 4: "🚀", 5: "🧠", 6: "⚡", 7: "👑", 8: "🦁", 9: "🐉" };
 const FRAME_RARITY: Record<number, Rarity> = { 1: "common", 2: "common", 10: "common", 3: "rare", 4: "rare", 5: "rare",
   6: "epic", 7: "epic", 8: "epic", 9: "legend", 11: "epic", 12: "legend", 13: "epic" };
@@ -205,10 +206,17 @@ const FRAME_RARITY: Record<number, Rarity> = { 1: "common", 2: "common", 10: "co
 export const frameName = (f: number) => t(("frame_" + f) as TKey);
 export const emojiName = (e: number) => t(("em_" + e) as TKey);
 
-/** On boards only epic and legendary frames in the top 10 move (cheap phones); the rest stand still. */
-export function boardStill(frame?: number, rank?: number): boolean {
+/** On boards only epic and legendary frames (and the top 3 look) in the top 10 move (cheap phones). */
+export function boardStill(frame?: number, rank?: number, top3?: boolean): boolean {
   const r = frame ? FRAME_RARITY[frame] : undefined;
-  return !(r === "epic" || r === "legend") || (rank || 99) > 10;
+  return !(top3 || r === "epic" || r === "legend") || (rank || 99) > 10;
+}
+
+/** 🥇 The top 3 look covers the bought frame while it lasts: own place first, then the university's. */
+export function lookKey(frame?: number, place?: number, uniPlace?: number): string {
+  if (place && place <= 3) return "p" + place;
+  if (uniPlace && uniPlace <= 3) return "u" + uniPlace;
+  return frame ? String(frame) : "";
 }
 
 /** The worn name emoji after a first name; nothing when none. */
@@ -217,17 +225,19 @@ export function NameEmoji({ id }: { id?: number }) {
   return c ? <span className="nmoji" aria-label={emojiName(id!)}> {c}</span> : null;
 }
 
-export function GameAvatar({ letter, level, into, need, frame, size = 56, ring = true, photo, still, uni }: {
+export function GameAvatar({ letter, level, into, need, frame, size = 56, ring = true, photo, still, uni, place, uniPlace }: {
   letter: string; level?: number; into?: number; need?: number; frame?: number; size?: number; ring?: boolean;
   photo?: string;                       // 🖼 a data URL or Telegram URL; the letter shows until it loads
   still?: boolean;                      // no animation (long boards)
   uni?: string | null;                  // 🏛 university short name, shown by the Universitet frame (10)
+  place?: number; uniPlace?: number;    // 🥇 live top 3 (covers the frame)
 }) {
   const pct = need ? Math.min(1, Math.max(0, (into || 0) / need)) : 0;
   const showRing = ring && level != null;
-  const sparks = frame ? SPARKS[frame] || 0 : 0;
+  const key = lookKey(frame, place, uniPlace);
+  const sparks = key ? SPARKS[key] || 0 : 0;
   return (
-    <span className={`gav ${frame ? "fr-" + frame : ""} ${showRing ? "" : "bare"} ${level != null ? "t-" + tierOf(level) : ""} ${still ? "still" : ""}`}
+    <span className={`gav ${key ? "fr-" + key : ""} ${showRing ? "" : "bare"} ${level != null ? "t-" + tierOf(level) : ""} ${still ? "still" : ""}`}
       style={{ width: size + 22, height: size + 22 }}
       aria-label={level ? `${t("gLevelN", { n: level })} · ${tierName(level)}` : undefined}>
       {showRing && (
@@ -236,18 +246,19 @@ export function GameAvatar({ letter, level, into, need, frame, size = 56, ring =
           {pct > 0 && <circle cx="18" cy="18" r="17" className="fg" pathLength={100} strokeDasharray={`${pct * 100},100`} />}
         </svg>
       )}
-      {!!frame && (
+      {!!key && (
         <span className="fx" aria-hidden="true">
           {Array.from({ length: sparks }, (_, i) => <i key={i} className={`sp s${i}`} />)}
-          {ORBIT.has(frame) && <span className="orbit"><b /><b /></span>}
+          {ORBIT.has(key) && <span className="orbit"><b /><b /></span>}
         </span>
       )}
       <span className="face" style={{ width: size, height: size, fontSize: size * 0.43 }} aria-hidden="true">
         {letter}
         {photo && <img src={photo} alt="" loading="lazy" decoding="async" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
       </span>
-      {!!frame && TOP[frame] && <span className="fx-top" style={{ fontSize: Math.max(12, size * 0.3) }} aria-hidden="true">{TOP[frame]}</span>}
-      {frame === 10 && uni && <span className="fx-uni ellipsis" aria-hidden="true">{uni}</span>}
+      {!!key && TOP[key] && <span className="fx-top" style={{ fontSize: Math.max(12, size * 0.3) }} aria-hidden="true">{TOP[key]}</span>}
+      {key === "10" && uni && <span className="fx-uni ellipsis" aria-hidden="true">{uni}</span>}
+      {key[0] === "u" && <span className={`fx-uni up-${key}`} aria-hidden="true">#{key.slice(1)}</span>}
       {level != null && <span className="lv num">{level}</span>}
     </span>
   );
@@ -367,12 +378,13 @@ function RarityChip({ r, motion }: { r?: Rarity; motion?: boolean }) {
 }
 
 /** A rating row as others will see it: avatar, first name, emoji, university, level. */
-function SampleRow({ name, letter, frame, emoji, level, uni, photo }: {
+function SampleRow({ name, letter, frame, emoji, level, uni, photo, place, uniPlace }: {
   name: string; letter: string; frame?: number; emoji?: number; level: number; uni?: string | null; photo?: string;
+  place?: number; uniPlace?: number;
 }) {
   return (
     <div className="sh-sample">
-      <GameAvatar letter={letter} level={level} frame={frame} size={34} ring={false} photo={photo} uni={uni} />
+      <GameAvatar letter={letter} level={level} frame={frame} size={34} ring={false} photo={photo} uni={uni} place={place} uniPlace={uniPlace} />
       <span className="who">
         <span className="ellipsis nm">{shownName(name)}<NameEmoji id={emoji} /></span>
         <span className="label ellipsis">{uni ? `🏛 ${uni} · ` : ""}{t("gLevelN", { n: level })}</span>
@@ -467,7 +479,9 @@ export function Shop({ g, letter, name = "" }: { g: GameState; letter: string; n
     <div className="shop2">
       <div className="sh-look">
         <span className="label">{t("shYouLook")}</span>
-        <SampleRow name={name} letter={letter} frame={g.frame} emoji={g.emoji} level={g.level} uni={g.uni} photo={photo} />
+        <SampleRow name={name} letter={letter} frame={g.frame} emoji={g.emoji} level={g.level} uni={g.uni} photo={photo}
+          place={g.place} uniPlace={g.uni_place} />
+        {!!(g.place || g.uni_place) && <span className="label">{t("plCover")}</span>}
       </div>
 
       <div className="sh-tabs" role="tablist">
@@ -613,11 +627,14 @@ export function PlayerSheet({ pos, name, onClose, onStale, load, ball }: {
         {c && (
           <>
             <div className="pc-head">
-              <GameAvatar letter={initial(c.first_name)} level={c.level} into={c.into} need={c.need} frame={c.frame} size={84} />
+              <GameAvatar letter={initial(c.first_name)} level={c.level} into={c.into} need={c.need} frame={c.frame} size={84}
+                place={c.place} uniPlace={c.uni_place} />
               <h2 className="ellipsis">{shownName(c.first_name)}<NameEmoji id={c.emoji} />{c.is_me ? ` (${t("lbYou")})` : ""}</h2>
               <span className={`pc-tier t-${tierOf(c.level)}`}>{t("gLevelN", { n: c.level })} · {tierName(c.level)}</span>
               <span className="dim num">#{c.rank} · {ball ? t("ballN", { n: c.correct }) : t("correctN", { n: c.correct })}</span>
-              {c.frame > 0 && <span className={`pc-frame rr-${FRAME_RARITY[c.frame] || "common"}`}>{frameName(c.frame)}</span>}
+              {c.place ? <span className={`pc-frame top-p${c.place}`}>{t("plTop", { n: c.place })}</span>
+                : c.uni_place ? <span className={`pc-frame top-p${c.uni_place}`}>{t("plUniTop", { n: c.uni_place })}</span>
+                : c.frame > 0 && <span className={`pc-frame rr-${FRAME_RARITY[c.frame] || "common"}`}>{frameName(c.frame)}</span>}
             </div>
             <div className="pc-stats">
               <div><span className="v num">{c.level}</span><span className="k">{t("gLevel")}</span></div>

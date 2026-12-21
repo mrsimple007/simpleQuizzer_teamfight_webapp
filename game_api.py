@@ -250,6 +250,7 @@ async def player_card(r: Dict, score: int) -> Dict:
     return {"first_name": str(r.get("first_name") or "")[:32], "is_me": bool(r.get("is_me")),
             "rank": int(r["rank"]), "correct": score, "level": lvl["level"], "into": lvl["into"],
             "need": lvl["need"], "frame": int(row.get("frame") or 0), "emoji": int(row.get("emoji") or 0),
+            **(await places_of(other)),
             "streak": {"current": streak["current"], "best": streak["best"]},
             "badges": game.badge_keys(held), "badges_total": len(game.BADGES)}
 
@@ -269,6 +270,48 @@ def pick_row(rows: List[Dict], pos: int, name: str) -> Dict:
 async def week_board(user_id: int, limit: int) -> List[Dict]:
     """Rows of game_week_board. They carry user_id: never send them to the app as they are."""
     return await _rpc("game_week_board", {"p_user_id": user_id, "p_limit": limit}) or []
+
+
+# 🥇 top 3 look (owner, 2026-12-21, ADR 0020): live, read once a minute for everyone.
+# players: this week's top 3 of the players board. unis: members of the top 3 universities
+# with TOP_UNI_MIN_BALL+ ball this week. The avatar shows gold / silver / bronze while it lasts.
+TOP_TTL = 60
+TOP_UNI_MIN_BALL = 100
+_tops: Dict[str, Any] = {"at": 0.0, "players": {}, "unis": {}}
+
+
+async def top_places() -> Tuple[Dict[int, int], Dict[int, int]]:
+    """({user_id: place 1..3}, {user_id: university place 1..3}). Empty parts if unreadable."""
+    if time.time() - float(_tops["at"]) < TOP_TTL:
+        return _tops["players"], _tops["unis"]
+    players: Dict[int, int] = {}
+    unis: Dict[int, int] = {}
+    try:
+        players = {int(r["user_id"]): int(r["rank"]) for r in await week_board(0, 3)
+                   if r.get("user_id") is not None and 1 <= int(r["rank"]) <= 3}
+    except Exception as e:
+        logger.warning(f"[GAME] top players unavailable: {type(e).__name__}")
+    if phase2():
+        try:
+            unis = {int(r["user_id"]): int(r["uni_rank"]) for r in
+                    await _rpc("otm_top_members", {"p_min_ball": TOP_UNI_MIN_BALL, "p_top": 3}) or []}
+        except Exception as e:
+            logger.warning(f"[GAME] top university members unavailable: {type(e).__name__}")
+    _tops.update(at=time.time(), players=players, unis=unis)
+    return players, unis
+
+
+async def places_of(user_id: int) -> Dict[str, int]:
+    players, unis = await top_places()
+    return {"place": players.get(int(user_id), 0), "uni_place": unis.get(int(user_id), 0)}
+
+
+async def add_uni_places(rows: List[Dict]) -> None:
+    """Puts r["uni_place"] (1..3, 0 = none) on board rows that carry user_id."""
+    _, unis = await top_places()
+    for r in rows:
+        if r.get("user_id") is not None:
+            r["uni_place"] = unis.get(int(r["user_id"]), 0)
 
 
 # ▲▼ yesterday's rank on this week's board (game_board_moves). It cannot change during the
@@ -425,6 +468,8 @@ def board_view(rows: List[Dict], prev: Optional[Dict[int, Optional[int]]] = None
                "correct": int(r.get("correct") or 0), "answered": int(r.get("answered") or 0),
                "is_me": me, "level": game.level_of(int(r.get("xp") or 0))["level"],
                "frame": int(r.get("frame") or 0), "emoji": int(r.get("emoji") or 0),
+               "place": int(r["rank"]) if 1 <= int(r["rank"]) <= 3 else 0,
+               "uni_place": int(r.get("uni_place") or 0),
                "can_open": me or not r.get("hidden")}
         if prev is not None and r.get("user_id") is not None:
             before = prev.get(int(r["user_id"]))
@@ -572,6 +617,7 @@ def build_router(current_user: Callable) -> APIRouter:
             "level_up": level_up,
             "frame": int(row.get("frame") or 0),
             "emoji": int(row.get("emoji") or 0),
+            **(await places_of(uid)),
             "new_frames": new_frames,
             "hidden": bool(row.get("hidden")),
             "phase2": phase2(),

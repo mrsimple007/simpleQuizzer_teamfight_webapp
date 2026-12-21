@@ -41,7 +41,8 @@ export type GameState = {
   xp: number; level: number; into: number; need: number; stars: number; freezes: number; frozen_today: string[];
   streak: Streak; gift: { claimed_today: boolean; step: number; rewards: number[] };
   badges: GameBadge[]; new_badges: string[]; level_up: boolean; frame: number; hidden: boolean; shop: ShopItem[];
-  emoji?: number; new_frames?: number[]; uni?: string | null;      // 😀 worn name emoji (0 none); 🏅 earn-only frames given just now
+  emoji?: number; new_frames?: number[]; uni?: string | null;
+  place?: number; uni_place?: number;          // 🥇 live: this week's top 3 / member of a top 3 university (100+ ball)      // 😀 worn name emoji (0 none); 🏅 earn-only frames given just now
   // phase 2 (🏛 university rating, "Kunlik 10", reminders); phase2 false: none of it is shown
   phase2?: boolean; ball_today?: number; ball_cap?: number; university_id?: number | null; remind_off?: boolean;
 };
@@ -58,7 +59,7 @@ export type Otm = {
   cert?: { ball: number; top_gap: number; team_place: number | null; team_min: number } | null;
 };
 export type UniRequest = { name: string; short?: string | null; region: string; kind: "Davlat" | "Xususiy" | "Filial" | "Boshqa" };
-export type OtmStudent = { pos: number; rank: number; first_name: string; ball: number; is_me: boolean; level: number; frame: number; emoji?: number; can_open: boolean };
+export type OtmStudent = { pos: number; rank: number; first_name: string; ball: number; is_me: boolean; level: number; frame: number; emoji?: number; place?: number; uni_place?: number; can_open: boolean };
 export type OtmPage = University & { rank: number | null; score: number; members: number; students: OtmStudent[] };
 export type DailyPast = { choice: number; correct: boolean; counted: boolean; answer: number; explanation: string | null };
 export type Daily = {
@@ -99,14 +100,14 @@ export type Profile = {
 export type LeaderRow = {
   rank: number; first_name: string; correct: number; answered: number; is_me: boolean;
   // with the game on: place in the list (for the card), level, frame, whether the card opens
-  pos?: number; level?: number; frame?: number; emoji?: number; can_open?: boolean;
+  pos?: number; level?: number; frame?: number; emoji?: number; place?: number; uni_place?: number; can_open?: boolean;
   move?: number; new?: boolean;      // ▲▼ places since yesterday (this week); new: not on the board yesterday
   recent?: number;                    // right answers added in the last ~3 hours (only when above 0)
   uni?: string;                       // the player's university (short name), when picked
 };
 export type PlayerCard = {
   first_name: string; is_me: boolean; rank: number; correct: number; level: number; into: number; need: number;
-  frame: number; emoji?: number; streak: { current: number; best: number }; badges: string[]; badges_total: number;
+  frame: number; emoji?: number; place?: number; uni_place?: number; streak: { current: number; best: number }; badges: string[]; badges_total: number;
 };
 export type Flashcard = { idx: number; question: string; answers: string[]; explanation: string | null; has_image: boolean };
 

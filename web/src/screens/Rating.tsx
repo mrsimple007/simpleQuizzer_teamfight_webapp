@@ -195,7 +195,7 @@ function Players({ board, me, onStale }: { board: LeaderRow[] | null; me: Me; on
                 <span className="r num">{r.rank}<MoveChip move={r.move} isNew={r.new} delay={rowDelay(i) + 380} /></span>
                 {r.level != null
                   ? <GameAvatar letter={initial(r.first_name)} level={r.level} frame={r.frame} size={34} ring={false} photo={r.pos != null ? photos[r.pos] : undefined}
-                      still={boardStill(r.frame, r.rank)} />
+                      place={r.place} uniPlace={r.uni_place} still={boardStill(r.frame, r.rank, !!(r.place || r.uni_place))} />
                   : <span className="avatar" aria-hidden="true" style={{ width: 34, height: 34, fontSize: 15 }}>{initial(r.first_name)}</span>}
                 <span className="who">
                   <span className="ellipsis">{shownName(r.first_name)}<NameEmoji id={r.emoji} />{r.is_me ? ` (${t("lbYou")})` : ""}</span>
@@ -253,7 +253,7 @@ function PlayerStep({ r, place, onClick, photo }: { r: LeaderRow; place: number;
           ? <span className="medal crown" aria-hidden="true">👑</span>
           : <span className="medal" aria-hidden="true">{MEDALS[place - 1]}</span>}
         {r.level != null
-          ? <GameAvatar letter={letter} level={r.level} frame={r.frame} size={place === 1 ? 50 : 40} ring={false} photo={photo} />
+          ? <GameAvatar letter={letter} level={r.level} frame={r.frame} size={place === 1 ? 50 : 40} ring={false} photo={photo} place={r.place} uniPlace={r.uni_place} />
           : <span className="avatar" aria-hidden="true" style={{ width: 48, height: 48, fontSize: 20 }}>{letter}</span>}
       </span>
       <span className="nm ellipsis">{shownName(r.first_name)}<NameEmoji id={r.emoji} />{r.is_me ? ` (${t("lbYou")})` : ""}</span>
@@ -307,7 +307,7 @@ function MyUni({ data, onChanged }: { data: OtmData; onChanged: () => void }) {
   return (
     <>
       <button className="rt-uni press" onClick={() => go({ name: "otmUni", id: mine.id })}>
-        <UniMark u={mine} size={60} />
+        <UniMark u={mine} size={60} place={mine.score > 0 ? mine.rank : 0} />
         <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2, textAlign: "left" }}>
           <span className="nm ellipsis">{mine.short || mine.name}</span>
           <span className="dim ellipsis" style={{ fontSize: 13 }}>{mine.name}</span>

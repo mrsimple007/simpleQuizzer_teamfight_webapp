@@ -289,7 +289,7 @@ def test_state_uses_a_freeze_and_pays_new_badges(client, monkeypatch):
     assert s["level"] == 2 and s["level_up"] is True
     assert s["new_badges"] == ["first_quiz"] and s["stars"] == 50
     assert s["gift"]["step"] == 3 and s["gift"]["claimed_today"] is False
-    names = [n for n, _ in calls]
+    names = [n for n, _ in calls if n not in ("game_week_board", "otm_top_members")]   # top 3 look: cached reads
     assert names == ["game_use_freezes", "game_award", "game_badge_stats", "game_grant"]
     calls.clear()
     client.get("/api/game")

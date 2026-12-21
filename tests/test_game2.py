@@ -629,3 +629,15 @@ def test_duel_done_text_outcomes():
     assert "durang" in game2_api.duel_done_text("uz", {**base, "inviter_right": 5, "friend_right": 5})
     assert "Ali won" in game2_api.duel_done_text("en", {**base, "inviter_right": 1, "friend_right": 5})
     assert "siz yutdingiz" in game2_api.duel_done_text("xx", {**base, "inviter_right": 9, "friend_right": 5})
+
+
+def test_otm_page_top3_look(client, monkeypatch):
+    """University 2 is 1st this week: its students with 100+ ball get uni_place 1; players in the
+    players' top 3 get their own place too."""
+    async def tops():
+        return {int(STUDENTS[1]["user_id"]): 2}, {}
+    monkeypatch.setattr(game_api, "top_places", tops)
+    s = client.get("/api/game/otm/2").json()["students"]
+    want = [1 if int(x.get("ball") or 0) >= 100 else 0 for x in STUDENTS]
+    assert [x["uni_place"] for x in s] == want and any(want)
+    assert [x["place"] for x in s] == [0, 2, 0]

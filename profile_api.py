@@ -183,6 +183,7 @@ def build_router(current_user: Callable) -> APIRouter:
             try:
                 rows = await game_api.week_board(uid, LEADERBOARD_SIZE)
                 await game_api.add_emojis(rows)
+                await game_api.add_uni_places(rows)
                 return {"week_start": week_start,
                         "rows": game_api.board_view(rows, await game_api.board_moves(rows),
                                                     game_api.board_recent(rows), await game_api.board_unis(rows))}

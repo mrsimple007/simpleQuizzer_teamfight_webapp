@@ -232,7 +232,8 @@ def test_buy_not_enough_stars(client, monkeypatch):
 
 
 def test_frame_must_be_known(client):
-    assert client.post("/api/game/frame", json={"frame": 9}).status_code == 400
+    assert client.post("/api/game/frame", json={"frame": 14}).status_code == 400
+    assert client.post("/api/game/frame", json={"frame": 13}).status_code == 200   # earn-only: wearable once owned
     assert client.post("/api/game/frame", json={"frame": 2}).json() == {"ok": True, "frame": 2}
     assert client.post("/api/game/frame", json={"frame": 0}).status_code == 200   # take it off
 

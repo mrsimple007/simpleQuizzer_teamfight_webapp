@@ -11,7 +11,7 @@ import { api, ApiError, type LeaderRow, type Me, type Otm as OtmData, type OtmPa
 import { t, money, type TKey } from "../i18n";
 import { go, href, type RatingTab } from "../router";
 import { Icon, Spinner } from "../ui";
-import { CountUp, GameAvatar, MoveChip, PlayerSheet, initial, reloadGame, patchGame, shownName, useGame } from "../game";
+import { CountUp, GameAvatar, MoveChip, NameEmoji, PlayerSheet, boardStill, initial, reloadGame, patchGame, shownName, useGame } from "../game";
 import { DuelCard } from "../DuelCard";
 import { OtmInvite, OtmPanel, PickCta, StudentList, UniMark, UniPicker, weekRange } from "./Otm";
 
@@ -194,10 +194,11 @@ function Players({ board, me, onStale }: { board: LeaderRow[] | null; me: Me; on
               <>
                 <span className="r num">{r.rank}<MoveChip move={r.move} isNew={r.new} delay={rowDelay(i) + 380} /></span>
                 {r.level != null
-                  ? <GameAvatar letter={initial(r.first_name)} level={r.level} frame={r.frame} size={34} ring={false} photo={r.pos != null ? photos[r.pos] : undefined} />
+                  ? <GameAvatar letter={initial(r.first_name)} level={r.level} frame={r.frame} size={34} ring={false} photo={r.pos != null ? photos[r.pos] : undefined}
+                      still={boardStill(r.frame, r.rank)} />
                   : <span className="avatar" aria-hidden="true" style={{ width: 34, height: 34, fontSize: 15 }}>{initial(r.first_name)}</span>}
                 <span className="who">
-                  <span className="ellipsis">{shownName(r.first_name)}{r.is_me ? ` (${t("lbYou")})` : ""}</span>
+                  <span className="ellipsis">{shownName(r.first_name)}<NameEmoji id={r.emoji} />{r.is_me ? ` (${t("lbYou")})` : ""}</span>
                   {r.uni && <span className="pl-uni ellipsis">🏛 {r.uni}</span>}
                 </span>
                 <span className="sc num">
@@ -255,7 +256,7 @@ function PlayerStep({ r, place, onClick, photo }: { r: LeaderRow; place: number;
           ? <GameAvatar letter={letter} level={r.level} frame={r.frame} size={place === 1 ? 50 : 40} ring={false} photo={photo} />
           : <span className="avatar" aria-hidden="true" style={{ width: 48, height: 48, fontSize: 20 }}>{letter}</span>}
       </span>
-      <span className="nm ellipsis">{shownName(r.first_name)}{r.is_me ? ` (${t("lbYou")})` : ""}</span>
+      <span className="nm ellipsis">{shownName(r.first_name)}<NameEmoji id={r.emoji} />{r.is_me ? ` (${t("lbYou")})` : ""}</span>
       {r.uni && <span className="pl-uni ellipsis">🏛 {r.uni}</span>}
       {(r.move || r.new || r.recent)
         ? <span className="rt-chips">

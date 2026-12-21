@@ -8,7 +8,7 @@ import { t, shortDate, money, type TKey } from "../i18n";
 import { go } from "../router";
 import { BOT_USERNAME, confirmDialog, haptic, openTelegram } from "../tg";
 import { Icon, Spinner, toast } from "../ui";
-import { BallMeter, CountUp, GameAvatar, MoveChip, PlayerSheet, initial, patchGame, reloadGame, shownName, useGame } from "../game";
+import { BallMeter, CountUp, GameAvatar, MoveChip, NameEmoji, PlayerSheet, boardStill, initial, patchGame, reloadGame, shownName, useGame } from "../game";
 
 const KINDS = ["Davlat", "Xususiy", "Filial", "Boshqa"] as const;
 const CHANGE_DAYS = 30;
@@ -608,8 +608,8 @@ export function StudentList({ id, students, onStale }: { id: number; students: O
           const inner = (
             <>
               <span className={`r num ${s.rank <= 3 ? "medal" : ""}`}>{s.rank <= 3 ? ["🥇", "🥈", "🥉"][s.rank - 1] : s.rank}</span>
-              <GameAvatar letter={initial(s.first_name)} level={s.level} frame={s.frame} size={34} ring={false} photo={photos[s.pos]} />
-              <span className="who ellipsis">{shownName(s.first_name)}{s.is_me ? ` (${t("lbYou")})` : ""}</span>
+              <GameAvatar letter={initial(s.first_name)} level={s.level} frame={s.frame} size={34} ring={false} photo={photos[s.pos]} still={boardStill(s.frame, s.rank)} />
+              <span className="who ellipsis">{shownName(s.first_name)}<NameEmoji id={s.emoji} />{s.is_me ? ` (${t("lbYou")})` : ""}</span>
               <span className="sc num" style={{ color: "var(--accent)" }}>{t("ballN", { n: s.ball })}</span>
               {s.can_open && <span className="muted" aria-hidden="true"><Icon name="chevron" /></span>}
             </>

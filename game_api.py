@@ -9,7 +9,7 @@ import asyncio
 import logging
 import os
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -213,6 +213,23 @@ class FrameBody(BaseModel):
     frame: int = Field(ge=0, le=30)
 
 
+class EmojiBody(BaseModel):
+    emoji: int = Field(ge=0, le=30)
+
+
+def joined_day(created_at) -> Optional[date]:
+    """Tashkent day a game profile was made (for 🏅 Asoschi). None if unknown."""
+    if not created_at:
+        return None
+    try:
+        dt = datetime.fromisoformat(str(created_at).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(game.TASHKENT).date()
+
+
 class SeenBody(BaseModel):
     what: str = Field(max_length=16)
 
@@ -232,7 +249,7 @@ async def player_card(r: Dict, score: int) -> Dict:
     lvl = game.level_of(int(row.get("xp") or 0))
     return {"first_name": str(r.get("first_name") or "")[:32], "is_me": bool(r.get("is_me")),
             "rank": int(r["rank"]), "correct": score, "level": lvl["level"], "into": lvl["into"],
-            "need": lvl["need"], "frame": int(row.get("frame") or 0),
+            "need": lvl["need"], "frame": int(row.get("frame") or 0), "emoji": int(row.get("emoji") or 0),
             "streak": {"current": streak["current"], "best": streak["best"]},
             "badges": game.badge_keys(held), "badges_total": len(game.BADGES)}
 
@@ -348,6 +365,51 @@ async def board_unis(rows: List[Dict]) -> Dict[int, str]:
     return {i: short[vals[i]] for i in ids if vals.get(i) and short.get(vals[i])}
 
 
+async def my_uni_short(university_id) -> Optional[str]:
+    """Short name of a university id (list cached an hour in game2_api). None if unknown."""
+    if not university_id:
+        return None
+    try:
+        import game2_api
+        u = next((x for x in await game2_api.universities() if int(x["id"]) == int(university_id)), None)
+    except Exception as e:
+        logger.warning(f"[GAME] university name unavailable: {type(e).__name__}")
+        return None
+    return str(u.get("short") or u.get("name") or "")[:16] or None if u else None
+
+
+# 😀 name emoji on boards: read for the rows shown, kept a minute (a new one shows within 60s).
+_emoji_of: Dict[int, tuple] = {}
+EMOJI_TTL = 60
+
+
+async def add_emojis(rows: List[Dict]) -> None:
+    """Puts each row's worn emoji id in r["emoji"] (0 = none). Leaves rows alone if it can't read."""
+    now = time.time()
+    ids = [int(r["user_id"]) for r in rows if r.get("user_id") is not None]
+    missing = [i for i in ids if not (i in _emoji_of and now - _emoji_of[i][0] < EMOJI_TTL)][:200]
+    if missing:
+        try:
+            res = await lib._run(lambda: lib._sb().table("game_profile_simplequiz").select("user_id,emoji")
+                                 .in_("user_id", missing).execute())
+        except Exception as e:
+            logger.warning(f"[GAME] players' emoji unavailable: {type(e).__name__}")
+            return
+        if len(_emoji_of) > PREV_CACHE_MAX:
+            _emoji_of.clear()
+        got = {int(x["user_id"]): int(x.get("emoji") or 0) for x in (res.data or [])}
+        for i in missing:
+            _emoji_of[i] = (now, got.get(i, 0))
+    for r in rows:
+        if r.get("user_id") is not None and int(r["user_id"]) in _emoji_of:
+            r["emoji"] = _emoji_of[int(r["user_id"])][1]
+
+
+def forget_emoji(user_id: int) -> None:
+    """After wearing or buying an emoji: the player sees it on the board at once."""
+    _emoji_of.pop(int(user_id), None)
+
+
 def board_view(rows: List[Dict], prev: Optional[Dict[int, Optional[int]]] = None,
                recent: Optional[Dict[int, int]] = None, unis: Optional[Dict[int, str]] = None) -> List[Dict]:
     """What the app may see: rank, first name, score, level, frame, and whether a card opens.
@@ -362,7 +424,8 @@ def board_view(rows: List[Dict], prev: Optional[Dict[int, Optional[int]]] = None
         row = {"pos": pos, "rank": int(r["rank"]), "first_name": str(r.get("first_name") or "")[:32],
                "correct": int(r.get("correct") or 0), "answered": int(r.get("answered") or 0),
                "is_me": me, "level": game.level_of(int(r.get("xp") or 0))["level"],
-               "frame": int(r.get("frame") or 0), "can_open": me or not r.get("hidden")}
+               "frame": int(r.get("frame") or 0), "emoji": int(r.get("emoji") or 0),
+               "can_open": me or not r.get("hidden")}
         if prev is not None and r.get("user_id") is not None:
             before = prev.get(int(r["user_id"]))
             if before is None:
@@ -481,6 +544,22 @@ def build_router(current_user: Callable) -> APIRouter:
             held |= new_bits
             row["stars"] = g.get("stars", row.get("stars"))
 
+        # 🏅 earn-only frames (Duel ustasi, Chempion, Asoschi): given for free once reached
+        owned = int(row.get("owned") or 0)
+        new_frames: List[int] = []
+        if row:
+            reach = game.earned_frames(ctx["stats"], joined_day(row.get("created_at")))
+            if reach & ~owned:
+                try:
+                    after = await _rpc("game_unlock_frames", {"p_user_id": uid, "p_mask": reach})
+                    if after is not None:
+                        new_frames = [f for f in game.EARN_FRAMES if (int(after) & ~owned) & (1 << f)]
+                        owned = int(after)
+                except Exception as e:
+                    logger.warning(f"[GAME] frame unlock failed: {type(e).__name__}")
+
+        uni_short = await my_uni_short(row.get("university_id"))
+
         stars = int(row.get("stars") or 0)
         gift_day = game.parse_date(row.get("gift_day"))
         gift = game.next_gift_step(int(row.get("gift_step") or 0), gift_day, frozen, today)
@@ -492,14 +571,19 @@ def build_router(current_user: Callable) -> APIRouter:
             "badges": game.badges_view(held), "new_badges": new_keys,
             "level_up": level_up,
             "frame": int(row.get("frame") or 0),
+            "emoji": int(row.get("emoji") or 0),
+            "new_frames": new_frames,
             "hidden": bool(row.get("hidden")),
             "phase2": phase2(),
             "ball_today": int(((row.get("day_counts") or {}) if str(row.get("cnt_day") or "")[:10] == today.isoformat()
                                else {}).get("b_total") or 0),
             "ball_cap": game.BALL_TOTAL_CAP,
             "university_id": row.get("university_id"),
+            "uni": uni_short,                       # short name, for the 🏛 Universitet frame tag
             "remind_off": bool(row.get("remind_off")),
-            "shop": game.shop_view(stars, freezes, int(row.get("owned") or 0), int(row.get("frame") or 0)),
+            "shop": game.shop_view(stars, freezes, owned, int(row.get("frame") or 0),
+                                   int(row.get("emoji_owned") or 0), int(row.get("emoji") or 0),
+                                   ctx["stats"], today),
         }
 
     @router.get("")
@@ -528,22 +612,38 @@ def build_router(current_user: Callable) -> APIRouter:
         elif body.item.startswith("frame_") and body.item[6:].isdigit() and int(body.item[6:]) in game.FRAMES:
             fid = int(body.item[6:])
             params = {"p_user_id": uid, "p_item": "frame", "p_price": game.FRAMES[fid], "p_bit": fid}
+        elif body.item.startswith("emoji_") and body.item[6:].isdigit() and int(body.item[6:]) in game.EMOJI:
+            eid = int(body.item[6:])
+            params = {"p_user_id": uid, "p_item": "emoji", "p_price": game.EMOJI[eid], "p_bit": eid}
         else:
             raise HTTPException(400, "Unknown item")
         r = await _rpc("game_buy", params) or {}
         if not r.get("ok"):
             raise HTTPException(409, "Not enough stars or already owned")
+        if body.item.startswith("emoji_"):
+            forget_emoji(uid)
         return {"ok": True, "stars": int(r.get("stars") or 0)}
 
     @router.post("/frame")
     async def set_frame(body: FrameBody, user: Dict = Depends(current_user)):
         _guard()
-        if body.frame and body.frame not in game.FRAMES:
+        if body.frame and body.frame not in game.wearable_frames():
             raise HTTPException(400, "Unknown frame")
         ok = await _rpc("game_set_frame", {"p_user_id": user["id"], "p_frame": body.frame})
         if not ok:
             raise HTTPException(409, "Frame not owned")
         return {"ok": True, "frame": body.frame}
+
+    @router.post("/emoji")
+    async def set_emoji(body: EmojiBody, user: Dict = Depends(current_user)):
+        _guard()
+        if body.emoji and body.emoji not in game.EMOJI:
+            raise HTTPException(400, "Unknown emoji")
+        ok = await _rpc("game_set_emoji", {"p_user_id": user["id"], "p_emoji": body.emoji})
+        if not ok:
+            raise HTTPException(409, "Emoji not owned")
+        forget_emoji(user["id"])
+        return {"ok": True, "emoji": body.emoji}
 
     @router.post("/privacy")
     async def privacy(body: HiddenBody, user: Dict = Depends(current_user)):

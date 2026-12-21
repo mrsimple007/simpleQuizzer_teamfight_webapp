@@ -150,7 +150,7 @@ export default function Profile({ me }: { me: Me }) {
             <h2>🛍️ {t("gShop")}</h2>
             <span className="label num">⭐ {money(g.stars)}</span>
           </div>
-          <Shop g={g} letter={letter} />
+          <Shop g={g} letter={letter} name={me.first_name} />
         </section>
       )}
       {g && <PrivacyRow g={g} />}

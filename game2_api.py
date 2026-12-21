@@ -444,13 +444,14 @@ def build_router(current_user: Callable) -> APIRouter:
         hit = next((b for b in await otm_board() if int(b["university_id"]) == uni_id), None)
         rows = await g._rpc("otm_students", {"p_university_id": uni_id, "p_user_id": user["id"],
                                              "p_limit": STUDENTS}) or []
+        await g.add_emojis(rows)
         return {
             **uni_view(uni), "rank": int(hit["rank"]) if hit else None,
             "score": int(hit["score"]) if hit else 0, "members": int(hit["members"]) if hit else 0,
             "students": [{"pos": i, "rank": int(r["rank"]), "first_name": str(r.get("first_name") or "")[:32],
                           "ball": int(r.get("ball") or 0), "is_me": bool(r.get("is_me")),
                           "level": game.level_of(int(r.get("xp") or 0))["level"], "frame": int(r.get("frame") or 0),
-                          "can_open": bool(r.get("is_me")) or not r.get("hidden")} for i, r in enumerate(rows)],
+                          "emoji": int(r.get("emoji") or 0), "can_open": bool(r.get("is_me")) or not r.get("hidden")} for i, r in enumerate(rows)],
         }
 
     @router.get("/otm/{uni_id}/avatars")
@@ -460,6 +461,7 @@ def build_router(current_user: Callable) -> APIRouter:
         import avatar
         rows = await g._rpc("otm_students", {"p_university_id": uni_id, "p_user_id": user["id"],
                                              "p_limit": STUDENTS}) or []
+        await g.add_emojis(rows)
         pairs = [(i, int(r["user_id"])) for i, r in enumerate(rows)
                  if r.get("user_id") is not None and (r.get("is_me") or not r.get("hidden"))]
         return {"items": await avatar.photos(user.get("_bot_token"), pairs)}
@@ -469,6 +471,7 @@ def build_router(current_user: Callable) -> APIRouter:
         _guard()
         rows = await g._rpc("otm_students", {"p_university_id": uni_id, "p_user_id": user["id"],
                                              "p_limit": STUDENTS}) or []
+        await g.add_emojis(rows)
         r = g.pick_row(rows, pos, name)
         return await g.player_card(r, int(r.get("ball") or 0))
 

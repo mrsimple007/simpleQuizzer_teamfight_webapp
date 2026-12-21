@@ -32,11 +32,16 @@ export type PremiumState = { active: boolean; end: string | null; daily_left: nu
 export type Plan = { key: "1_month" | "3_months" | "6_months" | "1_year"; months: number; price_uzs: number; full_uzs: number; discount_pct: number; per_month_uzs: number; best: boolean };
 export type Streak = { current: number; best: number; today: boolean; week: { day: string; active: boolean; frozen?: boolean }[] };
 export type GameBadge = { key: string; group: "learn" | "streak" | "create" | "level" | "duel" | "otm" | "kunlik"; stars: number; earned: boolean; secret?: boolean };
-export type ShopItem = { id: string; price: number; can_buy: boolean; held?: number; max?: number; frame?: number; owned?: boolean; worn?: boolean };
+export type Rarity = "common" | "rare" | "epic" | "legend";
+// 🛍 kind: use (freeze), frame (sold), earn (earn-only frame: have/need, until, closed), emoji (name emoji)
+export type ShopItem = { id: string; kind: "use" | "frame" | "earn" | "emoji"; price: number; can_buy: boolean; held?: number; max?: number;
+  frame?: number; emoji?: number; rarity?: Rarity; owned?: boolean; worn?: boolean;
+  have?: number; need?: number; until?: string; closed?: boolean };
 export type GameState = {
   xp: number; level: number; into: number; need: number; stars: number; freezes: number; frozen_today: string[];
   streak: Streak; gift: { claimed_today: boolean; step: number; rewards: number[] };
   badges: GameBadge[]; new_badges: string[]; level_up: boolean; frame: number; hidden: boolean; shop: ShopItem[];
+  emoji?: number; new_frames?: number[]; uni?: string | null;      // 😀 worn name emoji (0 none); 🏅 earn-only frames given just now
   // phase 2 (🏛 university rating, "Kunlik 10", reminders); phase2 false: none of it is shown
   phase2?: boolean; ball_today?: number; ball_cap?: number; university_id?: number | null; remind_off?: boolean;
 };
@@ -53,7 +58,7 @@ export type Otm = {
   cert?: { ball: number; top_gap: number; team_place: number | null; team_min: number } | null;
 };
 export type UniRequest = { name: string; short?: string | null; region: string; kind: "Davlat" | "Xususiy" | "Filial" | "Boshqa" };
-export type OtmStudent = { pos: number; rank: number; first_name: string; ball: number; is_me: boolean; level: number; frame: number; can_open: boolean };
+export type OtmStudent = { pos: number; rank: number; first_name: string; ball: number; is_me: boolean; level: number; frame: number; emoji?: number; can_open: boolean };
 export type OtmPage = University & { rank: number | null; score: number; members: number; students: OtmStudent[] };
 export type DailyPast = { choice: number; correct: boolean; counted: boolean; answer: number; explanation: string | null };
 export type Daily = {
@@ -94,14 +99,14 @@ export type Profile = {
 export type LeaderRow = {
   rank: number; first_name: string; correct: number; answered: number; is_me: boolean;
   // with the game on: place in the list (for the card), level, frame, whether the card opens
-  pos?: number; level?: number; frame?: number; can_open?: boolean;
+  pos?: number; level?: number; frame?: number; emoji?: number; can_open?: boolean;
   move?: number; new?: boolean;      // ▲▼ places since yesterday (this week); new: not on the board yesterday
   recent?: number;                    // right answers added in the last ~3 hours (only when above 0)
   uni?: string;                       // the player's university (short name), when picked
 };
 export type PlayerCard = {
   first_name: string; is_me: boolean; rank: number; correct: number; level: number; into: number; need: number;
-  frame: number; streak: { current: number; best: number }; badges: string[]; badges_total: number;
+  frame: number; emoji?: number; streak: { current: number; best: number }; badges: string[]; badges_total: number;
 };
 export type Flashcard = { idx: number; question: string; answers: string[]; explanation: string | null; has_image: boolean };
 
@@ -200,6 +205,7 @@ export const api = {
   seen: (what: "rating" | "uni_prompt") => call<{ ok: true }>("POST", "/game/seen", { what }),
   privacy: (hidden: boolean) => call<{ hidden: boolean }>("POST", "/game/privacy", { hidden }),
   wearFrame: (frame: number) => call<{ ok: true; frame: number }>("POST", "/game/frame", { frame }),
+  wearEmoji: (emoji: number) => call<{ ok: true; emoji: number }>("POST", "/game/emoji", { emoji }),
   universities: (want?: number) => call<{ items: University[] }>("GET", `/game/universities${want ? `?want=${want}` : ""}`),
   // 🏛 "my university isn't in the list": an admin adds it from the bot
   uniRequest: (body: UniRequest) => call<{ ok: boolean; reason?: "limit" | "duplicate" | "exists" | "failed"; university_id?: number }>("POST", "/game/university/request", body),

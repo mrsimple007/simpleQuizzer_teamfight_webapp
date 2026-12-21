@@ -41,7 +41,7 @@ export default function Library({ me }: { me: Me }) {
       <header className="hello">
         {g ? (
           <button className="gav-btn" onClick={() => go({ name: "profile" })} aria-label={t("profile")}>
-            <GameAvatar letter={initial(me.first_name)} level={g.level} into={g.into} need={g.need} frame={g.frame} photo={myPhoto()} />
+            <GameAvatar letter={initial(me.first_name)} level={g.level} into={g.into} need={g.need} frame={g.frame} photo={myPhoto()} uni={g.uni} />
           </button>
         ) : (
           <span className="avatar" aria-hidden="true">{initial(me.first_name)}</span>

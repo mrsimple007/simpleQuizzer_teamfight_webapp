@@ -2,9 +2,10 @@
 // the daily gift sheet, the framed avatar with its level ring, badges and the shop.
 // The server decides everything (prices, rewards, grants); this file only shows it.
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, type GameBadge, type GameState, type PlayerCard, type ShopItem } from "./api";
+import { createPortal } from "react-dom";
+import { api, ApiError, type GameBadge, type GameState, type PlayerCard, type Rarity, type ShopItem } from "./api";
 import { t, money, type TKey } from "./i18n";
-import { haptic } from "./tg";
+import { haptic, myPhoto } from "./tg";
 import { Spinner, toast } from "./ui";
 
 // ── shared state: one request per screen load, every screen sees the same copy ──
@@ -59,6 +60,11 @@ function announce(g: GameState) {
     announced.add(key);
     const b = g.badges.find((x) => x.key === key);
     parts.push(`${BADGE_ICON[key] || "🏅"} ${badgeName(key)}${b ? ` +${b.stars} ⭐` : ""}`);
+  }
+  for (const f of g.new_frames || []) {
+    if (announced.has("fr" + f)) continue;
+    announced.add("fr" + f);
+    parts.push(t("gNewFrame", { name: frameName(f) }));
   }
   if (g.frozen_today.length && !announced.has("ice" + g.frozen_today[0])) {
     announced.add("ice" + g.frozen_today[0]);
@@ -186,14 +192,42 @@ export function MoveChip({ move, isNew, delay = 0 }: { move?: number; isNew?: bo
   );
 }
 
-export function GameAvatar({ letter, level, into, need, frame, size = 56, ring = true, photo }: {
+// ── 🛍 frames and name emoji (ids are the server's: game.py FRAMES / EARN_FRAMES / EMOJI) ──
+
+/** Sparkles (✦) drawn around a frame, and which frames get orbiting lights or a top mark. */
+const SPARKS: Record<number, number> = { 3: 2, 4: 2, 5: 4, 7: 3, 8: 3, 9: 4, 11: 2, 12: 4, 13: 3 };
+const ORBIT = new Set([9, 12]);
+const TOP: Record<number, string> = { 9: "👑", 11: "⚔️", 12: "🏆", 13: "⭐" };
+export const EMOJI_CHAR: Record<number, string> = { 1: "📚", 2: "☕", 3: "🎯", 4: "🚀", 5: "🧠", 6: "⚡", 7: "👑", 8: "🦁", 9: "🐉" };
+const FRAME_RARITY: Record<number, Rarity> = { 1: "common", 2: "common", 10: "common", 3: "rare", 4: "rare", 5: "rare",
+  6: "epic", 7: "epic", 8: "epic", 9: "legend", 11: "epic", 12: "legend", 13: "epic" };
+
+export const frameName = (f: number) => t(("frame_" + f) as TKey);
+export const emojiName = (e: number) => t(("em_" + e) as TKey);
+
+/** On boards only epic and legendary frames in the top 10 move (cheap phones); the rest stand still. */
+export function boardStill(frame?: number, rank?: number): boolean {
+  const r = frame ? FRAME_RARITY[frame] : undefined;
+  return !(r === "epic" || r === "legend") || (rank || 99) > 10;
+}
+
+/** The worn name emoji after a first name; nothing when none. */
+export function NameEmoji({ id }: { id?: number }) {
+  const c = id ? EMOJI_CHAR[id] : undefined;
+  return c ? <span className="nmoji" aria-label={emojiName(id!)}> {c}</span> : null;
+}
+
+export function GameAvatar({ letter, level, into, need, frame, size = 56, ring = true, photo, still, uni }: {
   letter: string; level?: number; into?: number; need?: number; frame?: number; size?: number; ring?: boolean;
   photo?: string;                       // 🖼 a data URL or Telegram URL; the letter shows until it loads
+  still?: boolean;                      // no animation (long boards)
+  uni?: string | null;                  // 🏛 university short name, shown by the Universitet frame (10)
 }) {
   const pct = need ? Math.min(1, Math.max(0, (into || 0) / need)) : 0;
   const showRing = ring && level != null;
+  const sparks = frame ? SPARKS[frame] || 0 : 0;
   return (
-    <span className={`gav ${frame ? "fr-" + frame : ""} ${showRing ? "" : "bare"} ${level != null ? "t-" + tierOf(level) : ""}`}
+    <span className={`gav ${frame ? "fr-" + frame : ""} ${showRing ? "" : "bare"} ${level != null ? "t-" + tierOf(level) : ""} ${still ? "still" : ""}`}
       style={{ width: size + 22, height: size + 22 }}
       aria-label={level ? `${t("gLevelN", { n: level })} · ${tierName(level)}` : undefined}>
       {showRing && (
@@ -202,10 +236,18 @@ export function GameAvatar({ letter, level, into, need, frame, size = 56, ring =
           {pct > 0 && <circle cx="18" cy="18" r="17" className="fg" pathLength={100} strokeDasharray={`${pct * 100},100`} />}
         </svg>
       )}
+      {!!frame && (
+        <span className="fx" aria-hidden="true">
+          {Array.from({ length: sparks }, (_, i) => <i key={i} className={`sp s${i}`} />)}
+          {ORBIT.has(frame) && <span className="orbit"><b /><b /></span>}
+        </span>
+      )}
       <span className="face" style={{ width: size, height: size, fontSize: size * 0.43 }} aria-hidden="true">
         {letter}
         {photo && <img src={photo} alt="" loading="lazy" decoding="async" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
       </span>
+      {!!frame && TOP[frame] && <span className="fx-top" style={{ fontSize: Math.max(12, size * 0.3) }} aria-hidden="true">{TOP[frame]}</span>}
+      {frame === 10 && uni && <span className="fx-uni ellipsis" aria-hidden="true">{uni}</span>}
       {level != null && <span className="lv num">{level}</span>}
     </span>
   );
@@ -309,10 +351,45 @@ export function useAutoGift(g: GameState | null | undefined): [boolean, () => vo
   return [open, () => setOpen(true), () => setOpen(false)];
 }
 
-// ── 🛍 shop ──
+// ── 🛍 shop: tabs (frames · emoji · earned · useful), rarity sections, a try-on sheet ──
 
-export function Shop({ g, letter }: { g: GameState; letter: string }) {
+type ShopTab = "frames" | "emoji" | "earn" | "use";
+const RARITIES: Rarity[] = ["legend", "epic", "rare", "common"];
+
+function RarityChip({ r, motion }: { r?: Rarity; motion?: boolean }) {
+  const k = r || "common";
+  return (
+    <span className={`rr-chip rr-${k}`}>
+      <span aria-hidden="true">{k === "legend" ? "★" : k === "epic" ? "◆" : k === "rare" ? "●" : "○"}</span>
+      {t(("rr_" + k) as TKey)}{motion ? ` · ${t(("mv_" + k) as TKey)}` : ""}
+    </span>
+  );
+}
+
+/** A rating row as others will see it: avatar, first name, emoji, university, level. */
+function SampleRow({ name, letter, frame, emoji, level, uni, photo }: {
+  name: string; letter: string; frame?: number; emoji?: number; level: number; uni?: string | null; photo?: string;
+}) {
+  return (
+    <div className="sh-sample">
+      <GameAvatar letter={letter} level={level} frame={frame} size={34} ring={false} photo={photo} uni={uni} />
+      <span className="who">
+        <span className="ellipsis nm">{shownName(name)}<NameEmoji id={emoji} /></span>
+        <span className="label ellipsis">{uni ? `🏛 ${uni} · ` : ""}{t("gLevelN", { n: level })}</span>
+      </span>
+    </div>
+  );
+}
+
+function itemTitle(x: ShopItem): string {
+  return x.kind === "emoji" ? emojiName(x.emoji!) : x.kind === "use" ? t("gFreeze") : frameName(x.frame!);
+}
+
+export function Shop({ g, letter, name = "" }: { g: GameState; letter: string; name?: string }) {
+  const [tab, setTab] = useState<ShopTab>("frames");
+  const [open, setOpen] = useState<ShopItem | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const photo = myPhoto();
 
   const buy = async (item: ShopItem) => {
     setBusy(item.id);
@@ -320,6 +397,7 @@ export function Shop({ g, letter }: { g: GameState; letter: string }) {
       await api.buy(item.id);
       haptic.ok();
       toast(t("gBought"), "ok");
+      setOpen(null);
       await reloadGame();
     } catch (e) {
       const s = (e as ApiError).status;
@@ -328,12 +406,20 @@ export function Shop({ g, letter }: { g: GameState; letter: string }) {
       setBusy(null);
     }
   };
-  const wear = async (frame: number) => {
-    setBusy("wear" + frame);
+  const wear = async (item: ShopItem, on: boolean) => {
+    setBusy("wear" + item.id);
     try {
-      await api.wearFrame(frame);
+      if (item.kind === "emoji") {
+        const id = on ? item.emoji! : 0;
+        await api.wearEmoji(id);
+        patchGame({ emoji: id, shop: g.shop.map((x) => (x.kind === "emoji" ? { ...x, worn: x.emoji === id && id > 0 } : x)) });
+      } else {
+        const id = on ? item.frame! : 0;
+        await api.wearFrame(id);
+        patchGame({ frame: id, shop: g.shop.map((x) => (x.frame ? { ...x, worn: x.frame === id && id > 0 } : x)) });
+      }
       haptic.tap();
-      patchGame({ frame, shop: g.shop.map((x) => ({ ...x, worn: x.frame === frame && frame > 0 })) });
+      setOpen(null);
     } catch {
       toast(t("loadError"), "bad");
     } finally {
@@ -341,11 +427,87 @@ export function Shop({ g, letter }: { g: GameState; letter: string }) {
     }
   };
 
-  const freeze = g.shop.find((x) => x.id === "freeze");
-  const frames = g.shop.filter((x) => x.frame);
+  const freeze = g.shop.find((x) => x.kind === "use" || x.id === "freeze");
+  const sold = g.shop.filter((x) => x.kind === "frame");
+  const earn = g.shop.filter((x) => x.kind === "earn");
+  const emoji = g.shop.filter((x) => x.kind === "emoji");
+  const tabs: [ShopTab, string][] = [["frames", t("shTabFrames")], ["emoji", t("shTabEmoji")], ["earn", "🏅 " + t("shTabEarn")], ["use", t("shTabUse")]];
+
+  const price = (x: ShopItem) => (
+    x.worn ? <span className="sh-price worn">{t("shWorn")} ✓</span>
+      : x.owned ? <span className="sh-price own">{t("shOwned")}</span>
+      : <span className={`sh-price num ${x.can_buy ? "" : "dim"}`}>{money(x.price)} ⭐</span>
+  );
+  const card = (x: ShopItem, wide = false) => (
+    <button key={x.id} className={`sh-card rr-${x.rarity || "common"} ${x.worn ? "on" : ""} ${wide ? "wide" : ""} press`} onClick={() => setOpen(x)}>
+      {x.kind === "emoji"
+        ? <span className="sh-emoji" aria-hidden="true">{EMOJI_CHAR[x.emoji!]}</span>
+        : <GameAvatar letter={letter} frame={x.frame} size={wide ? 56 : 44} ring={false} photo={photo} uni={g.uni} />}
+      <span className="sh-tx">
+        {wide && <RarityChip r={x.rarity} />}
+        <span className="nm">{itemTitle(x)}</span>
+        {wide && <span className="label">{t(("mv_" + (x.rarity || "common")) as TKey)}</span>}
+      </span>
+      {price(x)}
+    </button>
+  );
+  const sections = (items: ShopItem[]) => RARITIES.map((r) => {
+    const list = items.filter((x) => (x.rarity || "common") === r);
+    if (!list.length) return null;
+    const wide = r === "legend" && tab === "frames";
+    return (
+      <div key={r} className="sh-sec">
+        {!wide && <div className="sh-sec-h"><RarityChip r={r} /><span className="line" />{tab === "frames" && <span className="label">{t(("mv_" + r) as TKey)}</span>}</div>}
+        <div className={wide ? "sh-wide" : "sh-grid"}>{list.map((x) => card(x, wide))}</div>
+      </div>
+    );
+  });
+
   return (
-    <div className="shop">
-      {freeze && (
+    <div className="shop2">
+      <div className="sh-look">
+        <span className="label">{t("shYouLook")}</span>
+        <SampleRow name={name} letter={letter} frame={g.frame} emoji={g.emoji} level={g.level} uni={g.uni} photo={photo} />
+      </div>
+
+      <div className="sh-tabs" role="tablist">
+        {tabs.map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{label}</button>
+        ))}
+      </div>
+
+      {tab === "frames" && sections(sold)}
+      {tab === "emoji" && (
+        <>
+          <p className="label">{t("shEmojiWhere")}</p>
+          {sections(emoji)}
+        </>
+      )}
+      {tab === "earn" && (
+        <div className="sh-earn">
+          <p className="label">{t("shEarnOnly")}</p>
+          {earn.map((x) => {
+            const pct = x.need ? Math.round(((x.have || 0) / x.need) * 100) : 0;
+            return (
+              <button key={x.id} className={`sh-lock press ${x.owned ? "got" : ""} rr-${x.rarity}`} onClick={() => setOpen(x)}>
+                <GameAvatar letter={letter} frame={x.frame} size={44} ring={false} photo={photo} still={!x.owned} />
+                <span className="sh-tx">
+                  <span className="nm">{frameName(x.frame!)}</span>
+                  <span className="label">{t(("how_" + x.frame) as TKey)}</span>
+                  {x.owned
+                    ? <span className="ok">✓ {x.worn ? t("shWorn") : t("shGot")}</span>
+                    : x.closed ? <span className="dim">{t("shClosed")}</span>
+                    : (x.need || 0) > 1 && (
+                      <span className="sh-bar"><span className="track"><span className="fill" style={{ width: pct + "%" }} /></span>
+                        <span className="num">{x.have}/{x.need}</span></span>
+                    )}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {tab === "use" && freeze && (
         <div className="shop-row">
           <span className="ic" aria-hidden="true">🧊</span>
           <span className="tx">
@@ -357,23 +519,66 @@ export function Shop({ g, letter }: { g: GameState; letter: string }) {
           </button>
         </div>
       )}
-      <div className="frames">
-        {frames.map((f) => (
-          <div key={f.id} className={`frame-card ${f.worn ? "worn" : ""}`}>
-            <GameAvatar letter={letter} frame={f.frame} size={44} />
-            <span className="nm">{t(("frame_" + f.frame) as TKey)}</span>
-            {f.owned ? (
-              <button className="btn btn-secondary sm" disabled={busy !== null}
-                onClick={() => wear(f.worn ? 0 : f.frame!)}>{f.worn ? t("gTakeOff") : t("gWear")}</button>
-            ) : (
-              <button className="btn btn-secondary sm num" disabled={!f.can_buy || busy !== null} onClick={() => buy(f)}>
-                {busy === f.id ? <Spinner /> : `${f.price} ⭐`}
-              </button>
-            )}
-          </div>
-        ))}
-      </div>
+
+      {open && (
+        <ItemSheet item={open} g={g} letter={letter} name={name} photo={photo} busy={busy}
+          onClose={() => setOpen(null)} onBuy={() => buy(open)} onWear={(on) => wear(open, on)} />
+      )}
     </div>
+  );
+}
+
+/** Try an item on: big preview on your own photo, how a rating row looks with it, then buy or wear. */
+function ItemSheet({ item, g, letter, name, photo, busy, onClose, onBuy, onWear }: {
+  item: ShopItem; g: GameState; letter: string; name: string; photo?: string; busy: string | null;
+  onClose: () => void; onBuy: () => void; onWear: (on: boolean) => void;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const isEmoji = item.kind === "emoji";
+  const frame = isEmoji ? g.frame : item.frame;
+  const emoji = isEmoji ? item.emoji : g.emoji;
+  const short = Math.max(0, item.price - g.stars);
+  const working = busy !== null;
+  // a portal: the profile page animates its children, which would trap a fixed sheet under the tab bar
+  return createPortal(
+    <div className="sheet-wrap" role="dialog" aria-modal="true" aria-label={itemTitle(item)} onClick={onClose}>
+      <div className="sheet sh-sheet" onClick={(e) => e.stopPropagation()}>
+        <span className="grab" aria-hidden="true" />
+        <RarityChip r={item.rarity} motion={!isEmoji} />
+        <div className={`sh-hero rr-${item.rarity || "common"}`}>
+          {isEmoji
+            ? <span className="sh-emoji big" aria-hidden="true">{EMOJI_CHAR[item.emoji!]}</span>
+            : <GameAvatar letter={letter} frame={item.frame} size={112} ring={false} photo={photo} uni={g.uni} still={item.kind === "earn" && !item.owned} />}
+        </div>
+        <h2>{itemTitle(item)}</h2>
+        {item.kind === "earn" && <p className="dim" style={{ textAlign: "center" }}>{t(("how_" + item.frame) as TKey)}</p>}
+        <SampleRow name={name} letter={letter} frame={frame} emoji={emoji} level={g.level} uni={g.uni} photo={photo} />
+        <div className="sh-where">
+          <span>🏆 {t("shOnBoard")}</span><span>🏛 {t("shOnOtm")}</span><span>🪪 {t("shOnCard")}</span>
+        </div>
+        {item.owned ? (
+          <button className="btn btn-primary press" disabled={working} onClick={() => onWear(!item.worn)}>
+            {busy === "wear" + item.id ? <Spinner /> : item.worn ? t("gTakeOff") : t("gWear")}
+          </button>
+        ) : item.kind === "earn" ? (
+          <button className="btn btn-secondary" disabled>{item.closed ? t("shClosed") : `🔒 ${item.have || 0}/${item.need}`}</button>
+        ) : item.can_buy ? (
+          <button className="btn btn-primary press num" disabled={working} onClick={onBuy}>
+            {busy === item.id ? <Spinner /> : t("shBuyFor", { n: money(item.price) })}
+          </button>
+        ) : (
+          <>
+            <button className="btn btn-secondary num" disabled>🔒 {t("shNeedMore", { n: money(short) })}</button>
+            <p className="label" style={{ textAlign: "center" }}>{t("shEarnHint")}</p>
+          </>
+        )}
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -409,10 +614,10 @@ export function PlayerSheet({ pos, name, onClose, onStale, load, ball }: {
           <>
             <div className="pc-head">
               <GameAvatar letter={initial(c.first_name)} level={c.level} into={c.into} need={c.need} frame={c.frame} size={84} />
-              <h2 className="ellipsis">{shownName(c.first_name)}{c.is_me ? ` (${t("lbYou")})` : ""}</h2>
+              <h2 className="ellipsis">{shownName(c.first_name)}<NameEmoji id={c.emoji} />{c.is_me ? ` (${t("lbYou")})` : ""}</h2>
               <span className={`pc-tier t-${tierOf(c.level)}`}>{t("gLevelN", { n: c.level })} · {tierName(c.level)}</span>
               <span className="dim num">#{c.rank} · {ball ? t("ballN", { n: c.correct }) : t("correctN", { n: c.correct })}</span>
-              {c.frame > 0 && <span className="pc-frame">{t(("frame_" + c.frame) as TKey)}</span>}
+              {c.frame > 0 && <span className={`pc-frame rr-${FRAME_RARITY[c.frame] || "common"}`}>{frameName(c.frame)}</span>}
             </div>
             <div className="pc-stats">
               <div><span className="v num">{c.level}</span><span className="k">{t("gLevel")}</span></div>

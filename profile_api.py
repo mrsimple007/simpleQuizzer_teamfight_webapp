@@ -182,6 +182,7 @@ def build_router(current_user: Callable) -> APIRouter:
         if game_api.enabled():      # same ranking, plus 🎮 level, frame and player cards
             try:
                 rows = await game_api.week_board(uid, LEADERBOARD_SIZE)
+                await game_api.add_emojis(rows)
                 return {"week_start": week_start,
                         "rows": game_api.board_view(rows, await game_api.board_moves(rows),
                                                     game_api.board_recent(rows), await game_api.board_unis(rows))}

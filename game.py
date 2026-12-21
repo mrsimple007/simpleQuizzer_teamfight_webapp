@@ -51,8 +51,40 @@ GIFT_REWARDS = [10, 15, 20, 25, 30, 40, 50]
 
 MAX_FREEZES = 2
 FREEZE_PRICE = 100
-# frame id -> price; the app draws them, the server only knows ids and prices
-FRAMES = {1: 150, 2: 200, 3: 250, 4: 300, 5: 400, 6: 500}
+# 🛍 Shop v2 (owner, 2026-12-21, ADR 0019). The app draws every item; the server only knows
+# ids, prices, rarity and who may wear what. Ids are bits in the database (1..30): never reuse one.
+# Frames for sale: id -> price. 1..6 are the original frames, same prices.
+FRAMES = {1: 150, 2: 200, 3: 250, 4: 300, 5: 400, 6: 500,
+          7: 700, 8: 1000, 9: 2000, 10: 150}
+# Frames that are only earned, never sold: id -> (stat, need). Bits 11..13: the database
+# (game_unlock_frames) accepts no other bit for free.
+EARN_FRAMES = {11: ("duel_wins", 10), 12: ("certificates", 1), 13: ("founder", 1)}
+FOUNDER_BEFORE = date(2027, 2, 1)      # 🏅 Asoschi: game profile made before this Tashkent day
+RARITY_ORDER = ("common", "rare", "epic", "legend")
+FRAME_RARITY = {1: "common", 2: "common", 10: "common", 3: "rare", 4: "rare", 5: "rare",
+                6: "epic", 7: "epic", 8: "epic", 9: "legend", 11: "epic", 12: "legend", 13: "epic"}
+# Name emoji: id -> price (the app maps ids to characters). Rarity follows the price.
+EMOJI = {1: 30, 2: 30, 3: 40, 4: 50, 5: 50, 6: 60, 7: 80, 8: 80, 9: 80}
+
+
+def emoji_rarity(price: int) -> str:
+    return "common" if price < 50 else "rare" if price < 80 else "epic"
+
+
+def wearable_frames() -> Set[int]:
+    return set(FRAMES) | set(EARN_FRAMES)
+
+
+def earned_frames(stats: Dict, joined: Optional[date]) -> int:
+    """Bits of the earn-only frames this player has reached (owned or not).
+    stats: game_badge_stats (duel_wins, certificates). joined: day the game profile was made."""
+    have = {"duel_wins": int(stats.get("duel_wins") or 0), "certificates": int(stats.get("certificates") or 0),
+            "founder": 1 if joined and joined < FOUNDER_BEFORE else 0}
+    mask = 0
+    for fid, (stat, need) in EARN_FRAMES.items():
+        if have[stat] >= need:
+            mask |= 1 << fid
+    return mask
 
 
 def level_floor(level: int) -> int:
@@ -209,12 +241,31 @@ def next_gift_step(gift_step: int, gift_day: Optional[date], frozen: Iterable[da
     return {"claimed_today": False, "step": (gift_step % 7) + 1 if cont else 1}
 
 
-def shop_view(stars: int, freezes: int, owned: int, frame: int) -> List[Dict]:
-    items = [{"id": "freeze", "price": FREEZE_PRICE, "held": freezes, "max": MAX_FREEZES,
+def shop_view(stars: int, freezes: int, owned: int, frame: int, emoji_owned: int = 0, emoji: int = 0,
+              stats: Optional[Dict] = None, today: Optional[date] = None) -> List[Dict]:
+    """Every shop item. kind: use (freeze), frame (sold), earn (earn-only frame), emoji.
+    Earn items carry have/need for the progress bar; `closed` when it can no longer be earned."""
+    stats = stats or {}
+    items = [{"id": "freeze", "kind": "use", "price": FREEZE_PRICE, "held": freezes, "max": MAX_FREEZES,
               "can_buy": freezes < MAX_FREEZES and stars >= FREEZE_PRICE}]
     for fid, price in FRAMES.items():
         own = bool(owned & (1 << fid))
-        items.append({"id": f"frame_{fid}", "frame": fid, "price": price, "owned": own, "worn": frame == fid,
+        items.append({"id": f"frame_{fid}", "kind": "frame", "frame": fid, "price": price,
+                      "rarity": FRAME_RARITY[fid], "owned": own, "worn": frame == fid,
+                      "can_buy": not own and stars >= price})
+    for fid, (stat, need) in EARN_FRAMES.items():
+        own = bool(owned & (1 << fid))
+        item = {"id": f"frame_{fid}", "kind": "earn", "frame": fid, "price": 0, "rarity": FRAME_RARITY[fid],
+                "owned": own, "worn": frame == fid, "can_buy": False, "need": need,
+                "have": need if own else min(need, int(stats.get(stat) or 0))}
+        if stat == "founder":
+            item["until"] = FOUNDER_BEFORE.isoformat()
+            item["closed"] = not own and bool(today) and today >= FOUNDER_BEFORE
+        items.append(item)
+    for eid, price in EMOJI.items():
+        own = bool(emoji_owned & (1 << eid))
+        items.append({"id": f"emoji_{eid}", "kind": "emoji", "emoji": eid, "price": price,
+                      "rarity": emoji_rarity(price), "owned": own, "worn": emoji == eid,
                       "can_buy": not own and stars >= price})
     return items
 

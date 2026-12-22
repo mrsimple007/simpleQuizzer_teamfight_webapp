@@ -85,7 +85,7 @@ export default function Library({ me }: { me: Me }) {
             <span className="e" aria-hidden="true">🏛</span>
             <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 1, textAlign: "left" }}>
               <b className="ellipsis">{t("gOtmTitle")}</b>
-              <span className="ellipsis">{g.university_id ? t("gOtmBannerMine", { n: g.ball_today || 0, cap: g.ball_cap || 300 }) : t("gOtmPickSub")}</span>
+              <span className="ellipsis">{g.university_id ? t("gOtmBannerMine", { n: g.ball_today || 0, cap: g.ball_cap || 500 }) : t("gOtmPickSub")}</span>
             </span>
             <Icon name="chevron" />
           </button>

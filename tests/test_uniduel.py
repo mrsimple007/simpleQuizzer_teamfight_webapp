@@ -77,7 +77,7 @@ def test_off_without_phase2(client, monkeypatch):
 
 def test_overview(client):
     r = client.get("/api/game/uniduel").json()
-    assert r["sent_today"] == 1 and r["limit"] == 3 and r["my_uni"] == {"id": 1, "short": "SamDU", "kind": "Davlat"}
+    assert r["sent_today"] == 1 and r["limit"] == 10 and r["my_uni"] == {"id": 1, "short": "SamDU", "kind": "Davlat"}
     assert ("uni_duel_list", {"p_user_id": 42}) in client.calls
 
 

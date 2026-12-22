@@ -20,7 +20,7 @@ import game2_api as g2
 
 logger = logging.getLogger(__name__)
 
-LIMIT = 3                       # challenges a day (SQL has the same number)
+LIMIT = 10                      # challenges a day (SQL has the same number: bot repo 2027-01-04_more_room_a_day.sql; was 3)
 PUBLIC_URL = os.getenv("PUBLIC_URL", "https://simplequizzerteamfightwebapp-production.up.railway.app")
 _TOKENS = [s.strip() for s in os.getenv("TELEGRAM_BOT_TOKENS", "").split(",") if s.strip()]
 

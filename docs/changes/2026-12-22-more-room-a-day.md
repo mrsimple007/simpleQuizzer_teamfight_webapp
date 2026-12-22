@@ -7,7 +7,8 @@
   - "Istalgan quiz (kuniga 200 gacha)";
   - "Quiz yaratish (kuniga 5 ta)";
   - "Bugungi 10 ta chaqiruv tugadi".
-- Rating ball card fallback: 500.
+- Rating ball card and home banner fallback: 500.
+- `uniduel_api.LIMIT` 10 (was 3). It was missed in the first commit: the duel screen said "Bugun: 0/3" and greyed out the list after 3 duels, even with the database allowing 10. The label now reads "Bugun qoldi: 7 / 10" (ru "Осталось сегодня", en "Left today").
 - The database limits are in the bot repo's `migrations/2027-01-04_more_room_a_day.sql` (ADR 0022 there).
 
 ## Why

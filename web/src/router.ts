@@ -10,6 +10,7 @@ export type Route =
   | { name: "create" }
   | { name: "editor" }
   | { name: "quiz"; id: string }
+  | { name: "col"; id: string }            // 📚 a collection's parts
   | { name: "mistakes"; quizId?: string }
   | { name: "result" }
   | { name: "new"; kind: "file" | "topic" }
@@ -29,6 +30,7 @@ export function parse(hash: string): Route {
     case "create": return { name: "create" };
     case "editor": return { name: "editor" };
     case "quiz": return parts[1] ? { name: "quiz", id: parts[1] } : { name: "library" };
+    case "col": return parts[1] ? { name: "col", id: parts[1] } : { name: "library" };
     case "mistakes": return { name: "mistakes", quizId: parts[1] };
     case "result": return { name: "result" };
     case "new": return { name: "new", kind: parts[1] === "topic" ? "topic" : "file" };
@@ -54,6 +56,7 @@ export function parse(hash: string): Route {
 export function href(r: Route): string {
   switch (r.name) {
     case "quiz": return `#/quiz/${encodeURIComponent(r.id)}`;
+    case "col": return `#/col/${encodeURIComponent(r.id)}`;
     case "mistakes": return r.quizId ? `#/mistakes/${encodeURIComponent(r.quizId)}` : "#/mistakes";
     case "new": return `#/new/${r.kind}`;
     case "avtotest": return `#/avtotest/${r.lang}`;

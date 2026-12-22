@@ -14,7 +14,6 @@ export default function Library({ me }: { me: Me }) {
   const [err, setErr] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab | null>(null);   // null: To'plamlar if there are any
   const [q, setQ] = useState("");
-  const [openCol, setOpenCol] = useState<string | null>(null);
   const [streak, setStreak] = useState<Streak | null>(null);
   const g = useGame();                        // null: game switched off on the server
   const [giftOpen, openGift, closeGift] = useAutoGift(g);
@@ -165,23 +164,17 @@ export default function Library({ me }: { me: Me }) {
           <div className="lib-list">
             {activeTab === "tests" && (tests.length ? tests.map((x) => <TestRow key={x.quiz_id} test={x} me={me} />) : <Empty searching={!!needle} />)}
             {activeTab === "cols" && (cols.length ? cols.map((c) => (
-              <div key={c.id}>
-                <button className={`lib-row ${openCol === c.id ? "open" : ""}`} aria-expanded={openCol === c.id} onClick={() => setOpenCol(openCol === c.id ? null : c.id)}>
-                  <Cover title={c.title} fallback="📚" />
-                  <span className="body">
-                    <span className="ttl ellipsis">{c.title}</span>
-                    <span className="meta"><span>{t("questionsN", { n: c.total })}</span><span>{t("partsN", { n: c.parts.length })}</span></span>
+              <button key={c.id} className="lib-row" onClick={() => go({ name: "col", id: c.id })}>
+                <Cover title={c.title} fallback="📚" />
+                <span className="body">
+                  <span className="ttl ellipsis">{c.title}</span>
+                  <span className="meta">
+                    <span>{t("questionsN", { n: c.total })}</span><span>{t("partsN", { n: c.parts.length })}</span>
+                    {c.mine === false && <span className="col-shared">{t("colShared")}</span>}
                   </span>
-                  <span className="chev" aria-hidden="true"><Icon name="chevron" /></span>
-                </button>
-                {openCol === c.id && (
-                  <div className="lib-parts">
-                    {c.parts.map((pid, i) => (
-                      <button key={pid} className="part" onClick={() => go({ name: "quiz", id: pid })}>{t("partN", { n: i + 1 })}</button>
-                    ))}
-                  </div>
-                )}
-              </div>
+                </span>
+                <span className="chev" aria-hidden="true"><Icon name="chevron" /></span>
+              </button>
             )) : <Empty searching={!!needle} />)}
             {activeTab === "miss" && (miss.length ? miss.map((x) => (
               <button key={x.quiz_id} className="lib-row" onClick={() => go({ name: "mistakes", quizId: x.quiz_id })}>
@@ -296,7 +289,7 @@ const SUBJECTS: [RegExp, string][] = [
 ];
 const HUES = ["blue", "green", "purple", "coral", "honey", "teal"];
 
-function Cover({ title, fallback }: { title: string; fallback: string }) {
+export function Cover({ title, fallback }: { title: string; fallback: string }) {
   const hit = SUBJECTS.find(([re]) => re.test(title));
   let h = 0;
   for (let i = 0; i < title.length; i++) h = (h * 31 + title.charCodeAt(i)) >>> 0;

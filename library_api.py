@@ -15,6 +15,7 @@ import hmac
 import logging
 import os
 import random
+import re
 import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional
@@ -314,6 +315,102 @@ def _free_state(row: Dict) -> Dict:
 
 # ── routes ────────────────────────────────────────────────────────────────────────────
 
+# ── 📚 Collections (a split quiz's parts under one link, bot: handlers/quiz_collections.py) ──
+# The bot's col_<id> link and its "📱 Ilovada ochish" button open /app/?s=c_<id>.
+# A collection someone else made shows in my library once I opened it in the bot: the bot
+# logs an 'open' row in quiz_collection_events for every col_ link (migration
+# 2027-01-03_collection_events_user.sql indexes those rows by user).
+_COLLECTION_ID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+COLLECTION_MAX_PARTS = 200
+OPENED_EVENTS_LIMIT = 200
+
+
+def is_collection_id(value: str) -> bool:
+    return bool(value) and bool(_COLLECTION_ID.match(value))
+
+
+def part_sizes_of(row: Dict, counts: Dict[str, int]) -> List[int]:
+    """Questions per part: the stored part_sizes, else each quiz's num_questions (older rows)."""
+    ids = [str(x) for x in (row.get("part_ids") or [])][:COLLECTION_MAX_PARTS]
+    sizes = row.get("part_sizes")
+    if isinstance(sizes, list) and len(sizes) == len(row.get("part_ids") or []):
+        return [int(x or 0) for x in sizes[:COLLECTION_MAX_PARTS]]
+    return [int(counts.get(pid) or 0) for pid in ids]
+
+
+def best_percents(attempts: List[Dict]) -> Dict[str, int]:
+    """{quiz_id: best %} from quiz_attempts rows (the bot's collection menu uses the same)."""
+    best: Dict[str, int] = {}
+    for a in attempts or []:
+        total = a.get("total_questions") or 0
+        if not total:
+            continue
+        pct = round((a.get("score") or 0) * 100 / total)
+        qid = str(a.get("quiz_id"))
+        best[qid] = max(best.get(qid, 0), pct)
+    return best
+
+
+def collection_view(row: Dict, user_id: int, sizes: List[int],
+                    progress: Dict[str, Dict], best: Dict[str, int]) -> Dict:
+    """The collection screen: every part with my state, and the part to go on with
+    (one I started first, else the first one not done)."""
+    ids = [str(x) for x in (row.get("part_ids") or [])][:COLLECTION_MAX_PARTS]
+    parts, start = [], 1
+    for n, (pid, size) in enumerate(zip(ids, sizes), 1):
+        p = progress.get(pid) or {}
+        answered = len(p.get("answers") or {})
+        if size:
+            answered = min(answered, size)
+        parts.append({
+            "quiz_id": pid, "n": n, "size": size,
+            "from": start if size else None, "to": start + size - 1 if size else None,
+            "answered": answered, "best": best.get(pid),
+            "done": pid in best or bool(p.get("finished_at")),
+        })
+        start += size
+    done = [x for x in parts if x["done"]]
+    scored = [x["best"] for x in done if x["best"] is not None]
+    nxt = (next((x for x in parts if not x["done"] and x["answered"]), None)
+           or next((x for x in parts if not x["done"]), None))
+    return {
+        "id": row["id"], "title": row.get("title") or "Quiz",
+        "total": row.get("total_questions") or sum(sizes),
+        "time_per_question": row.get("quiz_time") or 30,
+        "is_owner": row.get("user_id") == user_id,
+        "parts": parts, "done": len(done),
+        "avg": round(sum(scored) / len(scored)) if scored else None,
+        "next": nxt["quiz_id"] if nxt else None,
+    }
+
+
+def part_position(row: Dict, quiz_id: str) -> Optional[Dict]:
+    """Where a quiz sits in its collection, for the result screen's "next part"."""
+    ids = [str(x) for x in (row.get("part_ids") or [])][:COLLECTION_MAX_PARTS]
+    if quiz_id not in ids:
+        return None
+    n = ids.index(quiz_id) + 1
+    return {"id": row["id"], "title": row.get("title") or "Quiz", "n": n, "parts": len(ids),
+            "next": ids[n] if n < len(ids) else None}
+
+
+def opened_ids(events: List[Dict], skip: set, limit: int) -> List[str]:
+    """Collection ids from my newest 'open' events, newest first, no repeats, minus mine."""
+    out: List[str] = []
+    for e in events or []:
+        cid = e.get("collection_id")
+        if cid and cid not in skip and cid not in out:
+            out.append(cid)
+            if len(out) >= limit:
+                break
+    return out
+
+
+def collection_item(c: Dict, mine: bool) -> Dict:
+    return {"id": c["id"], "title": c["title"], "total": c["total_questions"],
+            "parts": c["part_ids"], "created_at": c["created_at"], "mine": mine}
+
+
 def verify_app_token(token: str, signers: List[str]) -> Optional[dict]:
     """The bot's "📱 Ilovada ochish" keyboard button may open the app without initData, so its
     URL carries "<user id>.<expires>.<hmac>" (bot repo: src/mini_app.py app_token)."""
@@ -379,16 +476,83 @@ def build_router(current_user: Callable) -> APIRouter:
         cols = await _run(lambda: _sb().table("quiz_collections_simplequiz")
                           .select("id,title,total_questions,part_ids,created_at")
                           .eq("user_id", uid).order("created_at", desc=True).limit(LIBRARY_LIMIT).execute())
+        own = cols.data or []
+        opened = await _opened_collections(uid, {c["id"] for c in own})
         tests = lib.data or []
         cont = next((t for t in tests if t["answered"] and not t["finished_at"]
                      and t["answered"] < t["total"]), None)
         return {
             "continue": cont,
             "tests": tests,
-            "collections": [{"id": c["id"], "title": c["title"], "total": c["total_questions"],
-                             "parts": c["part_ids"], "created_at": c["created_at"]} for c in (cols.data or [])],
+            "collections": [collection_item(c, True) for c in own] + [collection_item(c, False) for c in opened],
             "mistakes_total": sum(t["mistakes"] or 0 for t in tests),
         }
+
+    async def _opened_collections(uid: int, own_ids: set) -> List[Dict]:
+        """Others' collections I opened in the bot, newest first. [] on any error: the library
+        still loads without them."""
+        try:
+            ev = await _run(lambda: _sb().table("quiz_collection_events").select("collection_id")
+                            .eq("user_id", uid).eq("event", "open")
+                            .order("created_at", desc=True).limit(OPENED_EVENTS_LIMIT).execute())
+            ids = opened_ids(ev.data or [], own_ids, LIBRARY_LIMIT)
+            if not ids:
+                return []
+            r = await _run(lambda: _sb().table("quiz_collections_simplequiz")
+                           .select("id,title,total_questions,part_ids,created_at").in_("id", ids).execute())
+            by_id = {c["id"]: c for c in (r.data or [])}
+            return [by_id[i] for i in ids if i in by_id]
+        except Exception as e:
+            logger.warning(f"[LIBRARY] opened collections: {e}")
+            return []
+
+    @router.get("/collection/{collection_id}")
+    async def get_collection(collection_id: str, user: Dict = Depends(current_user)):
+        if not is_collection_id(collection_id):
+            raise HTTPException(404, "not found")
+        uid = user["id"]
+        await _settled_user(uid)
+        r = await _run(lambda: _sb().table("quiz_collections_simplequiz")
+                       .select("id,user_id,title,part_ids,part_sizes,quiz_time,total_questions")
+                       .eq("id", collection_id).limit(1).execute())
+        row = (r.data or [None])[0]
+        ids = [str(x) for x in ((row or {}).get("part_ids") or [])][:COLLECTION_MAX_PARTS]
+        if not row or not ids:
+            raise HTTPException(404, "not found")
+
+        sizes_known = isinstance(row.get("part_sizes"), list) and len(row["part_sizes"]) == len(row["part_ids"])
+
+        async def counts():
+            if sizes_known:
+                return {}
+            q = await _run(lambda: _sb().table("quizzes_simplequiz").select("id,num_questions").in_("id", ids).execute())
+            return {str(x["id"]): x.get("num_questions") or 0 for x in (q.data or [])}
+
+        async def progress():
+            q = await _run(lambda: _sb().table("quiz_progress_simplequiz").select("quiz_id,answers,finished_at")
+                           .eq("user_id", uid).in_("quiz_id", ids).execute())
+            return {str(x["quiz_id"]): x for x in (q.data or [])}
+
+        async def attempts():
+            q = await _run(lambda: _sb().table("quiz_attempts").select("quiz_id,score,total_questions")
+                           .eq("user_id", uid).in_("quiz_id", ids).limit(5000).execute())
+            return best_percents(q.data or [])
+
+        c, p, b = await asyncio.gather(counts(), progress(), attempts())
+        return collection_view(row, uid, part_sizes_of(row, c), p, b)
+
+    @router.get("/quiz/{quiz_id}/collection")
+    async def quiz_collection(quiz_id: str, user: Dict = Depends(current_user)):
+        """{"collection": {id, title, n, parts, next} | null}: null for a quiz in no collection."""
+        if not 0 < len(quiz_id) <= 64:
+            return {"collection": None}
+        try:
+            r = await _run(lambda: _sb().rpc("find_collection_for_part", {"p_quiz_id": quiz_id}).execute())
+        except Exception as e:
+            logger.warning(f"[LIBRARY] collection of {quiz_id}: {e}")
+            return {"collection": None}
+        row = (r.data or [None])[0]
+        return {"collection": part_position(row, quiz_id) if row else None}
 
     @router.get("/quiz/{quiz_id}")
     async def get_quiz(quiz_id: str, user: Dict = Depends(current_user)):

@@ -7,7 +7,13 @@ export type LibraryTest = {
   answered: number; correct: number; wrong: number; finished_at: string | null;
   last_activity: string; mistakes: number;
 };
-export type Collection = { id: string; title: string; total: number; parts: string[]; created_at: string };
+export type Collection = { id: string; title: string; total: number; parts: string[]; created_at: string; mine?: boolean };
+/** 📚 One collection's screen: each part with my state; next = the part to go on with. */
+export type CollectionPart = { quiz_id: string; n: number; size: number; from: number | null; to: number | null;
+  answered: number; best: number | null; done: boolean };
+export type CollectionView = { id: string; title: string; total: number; time_per_question: number; is_owner: boolean;
+  parts: CollectionPart[]; done: number; avg: number | null; next: string | null };
+export type PartPosition = { id: string; title: string; n: number; parts: number; next: string | null };
 export type Library = { continue: LibraryTest | null; tests: LibraryTest[]; collections: Collection[]; mistakes_total: number };
 
 export type Question = {
@@ -173,6 +179,8 @@ export const api = {
   me: () => call<Me>("GET", "/me"),
   library: () => call<Library>("GET", "/library"),
   quiz: (id: string) => call<Quiz>("GET", `/quiz/${encodeURIComponent(id)}`),
+  collection: (id: string) => call<CollectionView>("GET", `/collection/${encodeURIComponent(id)}`),
+  partOf: (quizId: string) => call<{ collection: PartPosition | null }>("GET", `/quiz/${encodeURIComponent(quizId)}/collection`),
   answer: (id: string, idx: number, choice: number[]) => call<Reveal>("POST", `/quiz/${encodeURIComponent(id)}/answer`, { idx, choice }),
   finish: (id: string, time_spent: number) => call<FinishResult>("POST", `/quiz/${encodeURIComponent(id)}/finish`, { time_spent }),
   reset: (id: string, shuffle: boolean) => call<{ ok: true }>("POST", `/quiz/${encodeURIComponent(id)}/reset`, { shuffle }),

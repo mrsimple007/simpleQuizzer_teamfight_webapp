@@ -9,6 +9,7 @@ import Library from "./screens/Library";
 import Create from "./screens/Create";
 import Player from "./screens/Player";
 import Result from "./screens/Result";
+import CollectionScreen from "./screens/Collection";
 import Editor from "./screens/Editor";
 import NewQuiz from "./screens/NewQuiz";
 import SplitQuiz from "./screens/SplitQuiz";
@@ -28,6 +29,7 @@ import UniDuel from "./screens/UniDuel";
 function routeFromStartParam(): Route | null {
   const p = tg?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get("s") || "";
   if (p.startsWith("q_")) return { name: "quiz", id: p.slice(2) };
+  if (/^c_[0-9a-fA-F-]{36}$/.test(p)) return { name: "col", id: p.slice(2) };   // the bot's collection "📱 Ilovada ochish"
   if (p === "mistakes") return { name: "mistakes" };
   if (p === "create") return { name: "create" };
   if (p === "new_file") return { name: "new", kind: "file" };
@@ -95,6 +97,7 @@ export default function App() {
 
   if (route.name === "quiz") return <><Player key={route.id} quizId={route.id} /><ToastHost /></>;
   if (route.name === "mistakes") return <><Player key={"m" + (route.quizId || "")} review quizId={route.quizId} /><ToastHost /></>;
+  if (route.name === "col") return <><CollectionScreen key={route.id} id={route.id} /><ToastHost /></>;
   if (route.name === "result") return <><Result me={me} /><ToastHost /></>;
   if (route.name === "editor") return <><Editor /><ToastHost /></>;
   if (route.name === "new" && route.kind === "file") return <><SplitQuiz /><ToastHost /></>;

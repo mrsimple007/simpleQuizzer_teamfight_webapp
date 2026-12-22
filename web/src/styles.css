@@ -503,9 +503,39 @@ a { color: inherit; text-decoration: none; }
 .mini-ring.done::before { display: none; }
 .mini-ring.done .ico { stroke-width: 3.2; }
 
-.lib-parts { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; padding: 10px 4px 6px; }
-.lib-parts .part { height: 42px; border-radius: 14px; font-size: 13.5px; font-weight: 900; background: var(--surf2); border: 2px solid var(--line2); box-shadow: 0 3px 0 var(--edge); }
-.lib-parts .part:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--edge); }
+/* 📚 Collection screen: progress track, the part to go on with, part rows; "next part" on the result */
+.col-shared { color: var(--purple); }
+.col-hero { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 14px; padding: 18px; border-radius: 26px;
+  background: radial-gradient(120% 80% at 100% 0%, rgba(255, 185, 56, 0.16), transparent 60%), var(--surf); border: 2px solid var(--accent-line); box-shadow: 0 5px 0 var(--accent-edge); }
+.col-sub { font-size: 13px; font-weight: 800; color: var(--text3); }
+.col-track { display: flex; gap: 4px; height: 12px; }
+.col-track i { flex: 1; min-width: 3px; border-radius: 6px; background: var(--deep); box-shadow: inset 0 2px 0 rgba(0, 0, 0, 0.25); transition: background-color 300ms var(--ease); }
+.col-track i.ok { background: var(--green); box-shadow: 0 2px 0 var(--green-edge); }
+.col-track i.now { background: var(--accent); box-shadow: 0 2px 0 var(--accent-edge); }
+.col-stats { display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 800; color: var(--text2); }
+.col-stats b { font-size: 17px; color: var(--text); }
+.col-stats > span:last-child { margin-left: auto; color: var(--text); }
+.col-avg { padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--green) 18%, transparent); color: var(--green); font-size: 12.5px; }
+.col-done { margin: 0; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--green) 16%, var(--surf2)); font-weight: 900; text-align: center; }
+.col-hero .btn .ico { fill: currentColor; }
+.col-num { width: 46px; height: 46px; flex-shrink: 0; border-radius: 14px; display: inline-flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 900;
+  color: var(--text2); background: var(--surf2); border: 2px solid var(--line2); box-shadow: 0 3px 0 var(--edge); }
+.col-part.done .col-num { color: #fff; background: var(--green); border-color: var(--green); box-shadow: 0 3px 0 var(--green-edge); }
+.col-part.next { border-color: var(--accent-line); }
+.col-part.next .col-num { color: var(--on-accent); background: var(--accent); border-color: var(--accent); box-shadow: 0 3px 0 var(--accent-edge); }
+.col-here { color: var(--accent); }
+.col-best { flex-shrink: 0; min-width: 52px; height: 32px; padding: 0 10px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 13.5px; font-weight: 900; color: var(--green); background: color-mix(in srgb, var(--green) 16%, transparent); }
+.col-next-row { display: flex; gap: 10px; width: 100%; }
+.col-next { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 22px; text-align: left;
+  background: var(--green); color: #fff; box-shadow: 0 5px 0 var(--green-edge); }
+.col-next:active { box-shadow: 0 2px 0 var(--green-edge); }
+.col-next .e { flex: 0 0 46px; height: 46px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 24px; line-height: 1; background: rgba(255, 255, 255, 0.92); box-shadow: 0 3px 0 rgba(0, 0, 0, 0.18); }
+.col-next b { font-size: 16.5px; font-weight: 900; }
+.col-next span span { font-size: 13px; font-weight: 700; opacity: 0.92; }
+.col-all { flex: 0 0 60px; border-radius: 22px; display: inline-flex; align-items: center; justify-content: center; color: var(--text2);
+  background: var(--surf); border: 2px solid var(--line2); box-shadow: 0 5px 0 var(--edge); }
+.col-all:active { box-shadow: 0 2px 0 var(--edge); }
 
 /* 🔥 streak pill on the home header */
 .streak-pill { height: 36px; padding: 0 12px; border-radius: 12px; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 900;

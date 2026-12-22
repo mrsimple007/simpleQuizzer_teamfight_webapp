@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { api, type Me } from "../api";
+import { useEffect, useState } from "react";
+import { api, type Me, type PartPosition } from "../api";
 import { startDuel } from "../duel";
 import { t, duration } from "../i18n";
 import { go } from "../router";
@@ -12,9 +12,13 @@ const NUMBERED_MAX = 60;
 
 export default function Result({ me }: { me: Me }) {
   const r = getLastResult();
+  const [pos, setPos] = useState<PartPosition | null>(null);   // 📚 this test is a part of a collection
   useEffect(() => {
     if (!r) go({ name: "library" }, true);
   }, [r]);
+  useEffect(() => {
+    if (r?.mode === "quiz" && r.quizId) api.partOf(r.quizId).then((x) => setPos(x.collection)).catch(() => {});
+  }, [r?.quizId]);
   if (!r) return null;
 
   const pct = r.total ? Math.round((r.correct / r.total) * 100) : 0;
@@ -99,6 +103,34 @@ export default function Result({ me }: { me: Me }) {
           <button className="btn btn-primary btn-lg btn-block" onClick={() => go({ name: "mistakes", quizId: r.quizId }, true)}>
             <span aria-hidden="true">🧠</span> {t("reviewMistakesN", { n: r.wrong })}
           </button>
+        )}
+        {pos && (
+          <div className="col-next-row">
+            {pos.next ? (
+              <button className="col-next press" onClick={() => go({ name: "quiz", id: pos.next! }, true)}>
+                <span className="e" aria-hidden="true">📚</span>
+                <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 1, textAlign: "left" }}>
+                  <b>{t("colNextPart", { n: pos.n + 1 })}</b>
+                  <span className="ellipsis">{t("colOfParts", { n: pos.n, total: pos.parts })} · {pos.title}</span>
+                </span>
+                <Icon name="chevron" />
+              </button>
+            ) : (
+              <button className="col-next press" onClick={() => go({ name: "col", id: pos.id }, true)}>
+                <span className="e" aria-hidden="true">🎉</span>
+                <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 1, textAlign: "left" }}>
+                  <b>{t("colLastDone")}</b>
+                  <span className="ellipsis">{pos.title}</span>
+                </span>
+                <Icon name="chevron" />
+              </button>
+            )}
+            {pos.next && (
+              <button className="col-all press" aria-label={t("colAllParts")} onClick={() => go({ name: "col", id: pos.id }, true)}>
+                <Icon name="book" />
+              </button>
+            )}
+          </div>
         )}
         {r.mode === "quiz" && r.quizId && (
           <button className="duel-cta press" onClick={duel}>

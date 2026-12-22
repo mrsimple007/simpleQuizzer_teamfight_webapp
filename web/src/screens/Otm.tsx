@@ -1,6 +1,6 @@
 // 🏛 Phase 2: the weekly university (OTM) rating, shown in the Reyting tab (screens/Rating.tsx). A university's score is the ball of its
 // 50 best students this week; ball comes from "Kunlik 10", Avtotest, the exam and fixed
-// mistakes, at most 300 a day (the server counts all of it). A university can be changed
+// mistakes, at most 500 a day (the server counts all of it). A university can be changed
 // once in 30 days. Styles: .otm-* in styles.css.
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { api, ApiError, type Otm as Data, type OtmPage, type OtmRow, type OtmStudent, type UniRequest, type University } from "../api";

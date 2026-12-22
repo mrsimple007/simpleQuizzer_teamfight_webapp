@@ -81,7 +81,7 @@ export default function Rating({ me, tab, join, req, openPicker }: { me: Me; tab
             <Tile e="🏛" k="rtOtmPlace" v={otm?.mine?.rank ? `#${otm.mine.rank}` : "—"}
               sub={otm?.mine ? (otm.mine.short || otm.mine.name) : t("rtNoUni")} on={active === "otm"} onClick={() => pick("otm")} />
             <Tile e="⚡" k="rtBallToday" v={money(otm?.ball_today ?? g?.ball_today ?? 0)}
-              sub={`/ ${money(otm?.ball_cap ?? g?.ball_cap ?? 300)}`} on={false} />
+              sub={`/ ${money(otm?.ball_cap ?? g?.ball_cap ?? 500)}`} on={false} />
           </>
         )}
       </div>

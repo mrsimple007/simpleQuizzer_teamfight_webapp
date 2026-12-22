@@ -105,7 +105,7 @@ def test_otm_board_and_mine(client):
     r = client.get("/api/game/otm").json()
     assert [b["short"] for b in r["board"]] == ["TDTU", "O'zMU"] and r["board"][0]["score"] == 900
     assert r["mine"]["id"] == 2 and r["mine"]["rank"] == 1 and r["mine"]["name"] == UNIS[1]["name"]
-    assert r["ball_cap"] == 300
+    assert r["ball_cap"] == 500
 
 
 def test_otm_invite_counts(client, monkeypatch):
@@ -248,8 +248,8 @@ def test_right_answer_gives_one_ball(hooks, monkeypatch):
     _in_loop(lambda: game_api.answer_later(2, False, None))         # wrong: nothing
     _in_loop(lambda: game_api.answer_later(3, True, "quiz-a"))      # Avtotest: +5 and +1
     ans = [p for n, p in hooks if n == "game_award_ball" and p["p_kind"] == "ans"]
-    assert ans == [{"p_user_id": 1, "p_ball": 1, "p_kind": "ans", "p_kind_cap": 100},
-                   {"p_user_id": 3, "p_ball": 1, "p_kind": "ans", "p_kind_cap": 100}]
+    assert ans == [{"p_user_id": 1, "p_ball": 1, "p_kind": "ans", "p_kind_cap": 200},
+                   {"p_user_id": 3, "p_ball": 1, "p_kind": "ans", "p_kind_cap": 200}]
     hooks.clear()
     monkeypatch.setattr(game_api, "phase2", lambda: False)
     _in_loop(lambda: game_api.answer_later(1, True, None))

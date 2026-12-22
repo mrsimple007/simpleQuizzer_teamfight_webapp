@@ -13,21 +13,21 @@ TASHKENT = timezone(timedelta(hours=5))
 # XP
 XP_RIGHT = 2            # per right answer in your own quiz or Avtotest
 XP_FINISH = 10          # per finished quiz (first finish only)
-XP_ANSWER_CAP = 200     # XP from answers per Tashkent day
+XP_ANSWER_CAP = 400     # XP from answers per Tashkent day (200 until 2026-12-22)
 XP_CREATE = 10          # per quiz made (max CREATE_CAP a day, with STARS_CREATE)
 STARS_CREATE = 5
-CREATE_CAP = 3
+CREATE_CAP = 5           # was 3 (owner, 2026-12-22)
 LEVEL_STARS = 20        # ⭐ per level gained
 
 # Phase 2: ball (the university score). Every ball is also XP. Limits per Tashkent day;
 # the database applies them (migrations/2026-12-21_game_phase2.sql).
-BALL_TOTAL_CAP = 300
+BALL_TOTAL_CAP = 500       # the database's game_award_ball (bot repo 2027-01-04_more_room_a_day.sql); was 300
 DAILY_RIGHT_BALL = 10      # per right answer in "Kunlik 10"; +20 for answering all (SQL)
 AVT_BALL = 5               # per right Avtotest answer
 AVT_CAP_FREE = 50
 AVT_CAP_PREMIUM = 100
 EXAM_BALL = 20             # passing an Avtotest exam, once a day
-ANS_BALL_CAP = 100         # +1 ball per right answer in any quiz, 100 a day (owner, 2026-12-21; bot repo src/game.py too)
+ANS_BALL_CAP = 200         # +1 ball per right answer in any quiz, 200 a day (owner, 2026-12-22, was 100; bot repo src/game.py too)
 FIX_BALL = 5               # per mistake fixed in review
 FIX_CAP = 50
 DAILY_MIN_GAP_MS = 1500    # faster answers count for the streak, not for ball

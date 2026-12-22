@@ -85,7 +85,7 @@ def answer_later(user_id: int, is_correct: bool, avt_quiz_id: Optional[str] = No
     if not enabled():
         prof.bump_activity_later(user_id, 1, 1 if is_correct else 0)
         return
-    if is_correct and phase2():               # +1 ball for my university, 100 a day (owner, 2026-12-21)
+    if is_correct and phase2():               # +1 ball for my university, ANS_BALL_CAP a day
         _later(lambda: _rpc("game_award_ball", {"p_user_id": user_id, "p_ball": 1, "p_kind": "ans",
                                                 "p_kind_cap": game.ANS_BALL_CAP}), "answer ball")
     if is_correct and avt_quiz_id and phase2():

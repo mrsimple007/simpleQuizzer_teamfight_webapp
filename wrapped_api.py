@@ -5,12 +5,11 @@ plays the year as a full-screen story. Numbers come from wrapped_2026_view (bot 
 migrations/2027-01-07_wrapped_2026.sql): the row the bot stored for the broadcast, or computed now.
 The demo story (?s=wrapped_demo, the admins' /wrapped_preview demo) never calls this endpoint.
 
-Open from 30 Dec 09:00 to 16 Jan 00:00 Tashkent, like the bot's /2026. WRAPPED_EARLY=1 opens it
-before that (to check it on the real database). Only the user's own numbers: no user ids or
-other people's data leave the server.
+Open until 16 Jan 00:00 Tashkent, like the bot's /2026 (which works before the broadcast too;
+the owner opened it early on 2026-12-24 to see it with real numbers). Only the user's own numbers
+and the community totals: no user ids or other people's data leave the server.
 """
 import logging
-import os
 import time
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Dict, List, Optional
@@ -22,7 +21,6 @@ import game_api as g
 logger = logging.getLogger(__name__)
 
 TASHKENT = timezone(timedelta(hours=5))
-OPEN_FROM = datetime(2026, 12, 30, 9, 0, tzinfo=TASHKENT)
 OPEN_UNTIL = datetime(2027, 1, 16, 0, 0, tzinfo=TASHKENT)
 CACHE_SECONDS = 600
 SHARE_LINK = "https://t.me/SimpleQuizzer_bot?start=src_wrapped2026"
@@ -32,9 +30,7 @@ _cache: Dict[int, tuple] = {}
 
 def is_open(now: Optional[datetime] = None) -> bool:
     now = now or datetime.now(TASHKENT)
-    if now >= OPEN_UNTIL:
-        return False
-    return now >= OPEN_FROM or os.getenv("WRAPPED_EARLY", "0") == "1"
+    return now < OPEN_UNTIL
 
 
 def _int(x, lo: int = 0, hi: int = 10 ** 12) -> int:

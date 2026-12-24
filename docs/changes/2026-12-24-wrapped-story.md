@@ -13,6 +13,11 @@
 - Routes: `#/wrapped`, `#/wrapped/demo`, start params `wrapped` and `wrapped_demo` (sample numbers, no API call). `getLang()` added to `i18n.ts`.
 - Styles: `.wr-*` block at the end of `styles.css`. The Unbounded font is loaded from Google Fonts only on this screen.
 
+### Update (same day)
+- The story is open now, until 16 Jan, like the bot's `/2026`. `WRAPPED_EARLY` is gone. Before this, the real story answered 409 "soon" until 30 Dec, and the owner saw only the library button.
+- The family slide shows the user's share: "Ulardan 148 tasi — sizniki", with the percent when it is at least 0.1%.
+- Instagram-style motion: slides slide in from the right (from the left when going back) with a slight 3D turn. Their parts appear one after another, and holding a slide shrinks it a little to show the pause.
+
 ## Why
 - Owner, 2026-12-24: the bot sends one teaser with "🎆 Ilovada ochish", and the app plays the year as a story. See the bot repo's ADR 0024 items 9–10.
 

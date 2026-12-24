@@ -29,6 +29,7 @@ const TXT = {
     creator: "Siz ham ustozsiz", created: "ta quiz yaratdingiz", reach: "{r} kishi ularni yechdi",
     famKicker: "Bizning oila", famTitle: "Siz SimpleQuizzer oilasidasiz", famPlayers: "o'quvchi",
     famQuizzes: "ta quiz yechildi", famQuestions: "ta savolga javob berildi",
+    mine: "Ulardan {q} tasi — sizniki", minePct: "Ulardan {q} tasi — sizniki ({p}%)",
     thanks: "Biz bilan birga bo'lganingiz uchun rahmat! 2027-yilda ham birgamiz.", wish: "Yangi yil muborak!",
     endTitle: "Mening 2026-yilim", share: "Do'stlarga ulashish", again: "Boshidan ko'rish", close: "Yopish",
     chatHint: "Rasmlar kerakmi? Chatdagi «📸 Shu yerda ko'rish» tugmasini bosing",
@@ -57,6 +58,7 @@ const TXT = {
     creator: "Вы ещё и автор", created: "квизов создано", reach: "Их решили {r} человек",
     famKicker: "Наша семья", famTitle: "Вы в семье SimpleQuizzer", famPlayers: "участников",
     famQuizzes: "квизов решено", famQuestions: "ответов на вопросы",
+    mine: "{q} из них — ваши", minePct: "{q} из них — ваши ({p}%)",
     thanks: "Спасибо, что были с нами! В 2027 году — снова вместе.", wish: "С Новым годом!",
     endTitle: "Мой 2026 год", share: "Поделиться с друзьями", again: "Смотреть сначала", close: "Закрыть",
     chatHint: "Нужны картинки? Нажмите «📸 Показать здесь» в чате",
@@ -85,6 +87,7 @@ const TXT = {
     creator: "You teach, too", created: "quizzes created", reach: "{r} people solved them",
     famKicker: "Our family", famTitle: "You are part of the SimpleQuizzer family", famPlayers: "learners",
     famQuizzes: "quizzes solved", famQuestions: "questions answered",
+    mine: "{q} of them were yours", minePct: "{q} of them were yours ({p}%)",
     thanks: "Thank you for being with us! Together again in 2027.", wish: "Happy New Year!",
     endTitle: "My 2026", share: "Share with friends", again: "Watch again", close: "Close",
     chatHint: "Want the pictures? Tap «📸 Show here» in the chat",
@@ -221,12 +224,14 @@ function Story({ d, tx, lang, name }: { d: W; tx: Txt; lang: Lang; name: string 
   const slides = useMemo(() => slidesFor(d), [d]);
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [dir, setDir] = useState<1 | -1>(1);
   const held = useRef<{ t: number; timer?: number }>({ t: 0 });
   const last = i === slides.length - 1;
 
   const move = (to: number) => {
     const n = Math.max(0, Math.min(slides.length - 1, to));
     if (n !== i) haptic.select();
+    setDir(n >= i ? 1 : -1);
     setI(n);
   };
   const down = () => {
@@ -249,7 +254,7 @@ function Story({ d, tx, lang, name }: { d: W; tx: Txt; lang: Lang; name: string 
   const kind = slides[i];
 
   return (
-    <div className={`wr wr-s-${kind}`} onPointerDown={down} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}
+    <div className={`wr wr-s-${kind}${paused ? " wr-paused" : ""}`} onPointerDown={down} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}
       onContextMenu={(e) => e.preventDefault()}>
       <div className="wr-grain" aria-hidden="true" />
       {kind === "family" && <Snow />}
@@ -267,7 +272,7 @@ function Story({ d, tx, lang, name }: { d: W; tx: Txt; lang: Lang; name: string 
         <button className="wr-zone wr-zone-l" aria-label={tx.prev} onClick={() => tap(-1)} />
         <button className="wr-zone wr-zone-r" aria-label={tx.next} onClick={() => tap(1)} />
       </>}
-      <div className="wr-body" key={i} aria-live="polite">
+      <div className={`wr-body ${dir > 0 ? "wr-fwd" : "wr-back"}`} key={i} aria-live="polite">
         {kind === "cover" && <Cover tx={tx} name={name} />}
         {kind === "numbers" && <Numbers d={d} tx={tx} />}
         {kind === "calendar" && <Calendar d={d} tx={tx} />}
@@ -418,6 +423,11 @@ function Rank({ d, tx }: { d: W; tx: Txt }) {
 function Family({ d, tx, lang }: { d: W; tx: Txt; lang: Lang }) {
   const c = d.community!;
   const fmt = (n: number) => compact(n, tx, lang);
+  // "Ulardan 148 tasi — sizniki", with the percent from 0.1% (smaller reads as nothing)
+  const pct = c.quizzes > 0 ? (d.quizzes * 100) / c.quizzes : 0;
+  const ps = pct >= 10 ? pct.toFixed(0) : pct.toFixed(1).replace(/\.0$/, "");
+  const mine = d.quizzes > 0 && c.quizzes > 0
+    ? fill(pct >= 0.1 ? tx.minePct : tx.mine, { q: num(d.quizzes), p: lang === "en" ? ps : ps.replace(".", ",") }) : null;
   return (
     <div className="wr-col">
       <span className="wr-pill wr-pill-coral">{tx.famKicker}</span>
@@ -425,6 +435,7 @@ function Family({ d, tx, lang }: { d: W; tx: Txt; lang: Lang }) {
       <div className="wr-fam">
         <p><b className="wr-sun"><Count to={c.players} /></b><span>{tx.famPlayers}</span></p>
         <p><b><Count to={c.quizzes} ms={1800} fmt={fmt} /></b><span>{tx.famQuizzes}</span></p>
+        {mine && <span className="wr-pill wr-pill-sun wr-mine">{mine}</span>}
         {c.questions > 0 && <p><b><Count to={c.questions} ms={2200} fmt={fmt} /></b><span>{tx.famQuestions}</span></p>}
       </div>
       <p className="wr-thanks">{tx.thanks}</p>

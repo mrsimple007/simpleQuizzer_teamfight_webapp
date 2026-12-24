@@ -65,14 +65,12 @@ def test_closed_outside_window(client, monkeypatch):
     assert r.status_code == 409 and client.calls == []
 
 
-@pytest.mark.parametrize("when,early,open_", [
-    (datetime(2026, 12, 30, 8, 59, tzinfo=wrapped_api.TASHKENT), "0", False),
-    (datetime(2026, 12, 30, 9, 0, tzinfo=wrapped_api.TASHKENT), "0", True),
-    (datetime(2026, 12, 25, 12, 0, tzinfo=wrapped_api.TASHKENT), "1", True),       # WRAPPED_EARLY=1
-    (datetime(2027, 1, 16, 0, 0, tzinfo=wrapped_api.TASHKENT), "1", False),        # over, even early
+@pytest.mark.parametrize("when,open_", [
+    (datetime(2026, 12, 24, 20, 0, tzinfo=wrapped_api.TASHKENT), True),           # before the broadcast too
+    (datetime(2027, 1, 15, 23, 59, tzinfo=wrapped_api.TASHKENT), True),
+    (datetime(2027, 1, 16, 0, 0, tzinfo=wrapped_api.TASHKENT), False),
 ])
-def test_window(monkeypatch, when, early, open_):
-    monkeypatch.setenv("WRAPPED_EARLY", early)
+def test_window(when, open_):
     assert wrapped_api.is_open(when) is open_
 
 

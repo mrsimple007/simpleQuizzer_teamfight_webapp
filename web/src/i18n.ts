@@ -1874,6 +1874,9 @@ export type TKey = keyof Dict;
 const dicts: Record<Lang, Dict> = { uz, ru, en };
 
 let current: Lang = "uz";
+export function getLang(): Lang {
+  return current;
+}
 export function setLang(l: Lang) {
   current = dicts[l] ? l : "uz";
   document.documentElement.lang = current;

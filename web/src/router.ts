@@ -22,7 +22,8 @@ export type Route =
   | { name: "rating"; tab?: RatingTab; join?: number; req?: boolean; pick?: boolean }   // join: a friend's university (invite), req: the one I asked for, pick: open the picker (bot's "choose your university")
   | { name: "otmUni"; id: number }
   | { name: "daily" }
-  | { name: "uniduel"; id?: number };      // ⚔️ university duels: the hub, or one duel
+  | { name: "uniduel"; id?: number }       // ⚔️ university duels: the hub, or one duel
+  | { name: "wrapped"; demo?: boolean };   // 🎆 2026 year-in-review story (demo: sample numbers)
 
 export function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
@@ -48,6 +49,7 @@ export function parse(hash: string): Route {
     // old links: #/otm is the Reyting tab's university board, #/otm/<id> one university
     case "otm": return Number(parts[1]) > 0 ? { name: "otmUni", id: Number(parts[1]) } : { name: "rating", tab: "otm" };
     case "daily": return { name: "daily" };
+    case "wrapped": return parts[1] === "demo" ? { name: "wrapped", demo: true } : { name: "wrapped" };
     case "uniduel": return /^\d{1,15}$/.test(parts[1] ?? "") ? { name: "uniduel", id: Number(parts[1]) } : { name: "uniduel" };
     default: return { name: "library" };
   }
@@ -64,6 +66,7 @@ export function href(r: Route): string {
     case "otmUni": return `#/otm/${r.id}`;
     case "battle": return r.duel ? "#/duel" : "#/battle";
     case "uniduel": return r.id ? `#/uniduel/${r.id}` : "#/uniduel";
+    case "wrapped": return r.demo ? "#/wrapped/demo" : "#/wrapped";
     case "rating": return r.tab ? `#/rating/${r.tab}${r.tab === "otm" && r.join ? `/${r.req ? "r" : ""}${r.join}` : ""}` : "#/rating";
     default: return `#/${r.name}`;
   }

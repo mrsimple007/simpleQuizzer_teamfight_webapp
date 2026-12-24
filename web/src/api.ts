@@ -175,8 +175,18 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
   return res.json() as Promise<T>;
 }
 
+/** 🎆 My 2026 (GET /api/wrapped, wrapped_api.public). days: 365 chars "0"-"4", one per day from 1 Jan. */
+export type Wrapped = {
+  quizzes: number; questions: number; correct: number; accuracy: number; minutes: number; active_days: number;
+  best_day: string | null; best_day_n: number; best_month: number; months: number[]; days: string;
+  subjects: { title: string; n: number }[]; created: number; reach: number; joined: string | null;
+  top_pct: number | null; players: number; community: { players: number; quizzes: number; questions: number } | null;
+  share_link: string;
+};
+
 export const api = {
   me: () => call<Me>("GET", "/me"),
+  wrapped: () => call<Wrapped>("GET", "/wrapped"),
   library: () => call<Library>("GET", "/library"),
   quiz: (id: string) => call<Quiz>("GET", `/quiz/${encodeURIComponent(id)}`),
   collection: (id: string) => call<CollectionView>("GET", `/collection/${encodeURIComponent(id)}`),

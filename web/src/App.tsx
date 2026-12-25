@@ -23,6 +23,7 @@ import Rating from "./screens/Rating";
 import Daily from "./screens/Daily";
 import UniDuel from "./screens/UniDuel";
 import Wrapped from "./screens/Wrapped";
+import Attestation from "./screens/Attestation";
 
 /** q_<quiz id>, mistakes or create: from a t.me/<bot>/<app>?startapp=… link, or from
  *  /app/?s=… on the bot's web_app buttons (Telegram puts its own launch data in the hash,
@@ -46,6 +47,7 @@ function routeFromStartParam(): Route | null {
   if (p === "rating") return { name: "rating" };
   if (p === "duel") return { name: "battle", duel: true };
   if (p === "uniduel") return { name: "uniduel" };
+  if (p === "att") return { name: "att" };                                      // 🎓 the bot's attestation "📱 Ilovada ochish"
   if (p === "wrapped" || p === "wrapped_demo") return { name: "wrapped", demo: p === "wrapped_demo" };   // 🎆 the bot's 2026 teaser
   if (/^ud_\d{1,15}$/.test(p)) return { name: "uniduel", id: Number(p.slice(3)) };       // the bot's "⚔️ Duelni boshlash"
   if (p === "avt_uz" || p === "avt_ru") return { name: "avtotest", lang: p === "avt_ru" ? "ru" : "uz" };
@@ -107,6 +109,7 @@ export default function App() {
   if (route.name === "battle") return <><BattlePick key={route.duel ? "d" : "b"} me={me} duel={!!route.duel} /><ToastHost /></>;
   if (route.name === "avtotest") return <><Avtotest key={route.lang} lang={route.lang} /><ToastHost /></>;
   if (route.name === "otmUni") return <><OtmUni key={route.id} id={route.id} /><ToastHost /></>;
+  if (route.name === "att") return <><Attestation key={`${route.s || ""}/${route.c || ""}`} s={route.s} c={route.c} /><ToastHost /></>;
   if (route.name === "daily") return <><Daily /><ToastHost /></>;
   if (route.name === "wrapped") return <><Wrapped key={route.demo ? "d" : "w"} me={me} demo={!!route.demo} /><ToastHost /></>;
   if (route.name === "uniduel") return <><UniDuel key={route.id || 0} id={route.id} /><ToastHost /></>;

@@ -1,4 +1,5 @@
 // Hand-off between screens that is not worth a URL: the result of the test just finished.
+import type { AttResult } from "./api";
 export type Cell = "ok" | "bad" | "skip";
 export type LastResult = {
   mode: "quiz" | "review";
@@ -10,6 +11,7 @@ export type LastResult = {
   total: number;
   seconds: number;
   cells: Cell[];
+  att?: AttResult;      // 🎓 an attestation test: score /100, verdict, next goal
 };
 
 let last: LastResult | null = null;

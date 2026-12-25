@@ -27,7 +27,30 @@ export type Quiz = {
   progress: { current_idx: number; correct: number; wrong: number; shuffled: boolean; finished_at: string | null };
 };
 export type Reveal = { is_correct: boolean; correct: number[]; explanation: string | null; counted?: boolean };
-export type FinishResult = { correct: number; wrong: number; skipped?: number; total: number; saved: boolean };
+export type FinishResult = { correct: number; wrong: number; skipped?: number; total: number; saved: boolean; attestation?: AttResult };
+// 🎓 Teacher attestation (attestation_api.py)
+export type AttSection = "mock" | "subject" | "standard" | "pedagogy";
+export type AttCategory = "oliy" | "birinchi" | "ikkinchi" | "mutaxassis";
+export type AttPart = "subject" | "standard" | "pedagogy";
+export type AttVerdict = "up_oliy" | "keep_oliy" | "down_birinchi" | "up_birinchi" | "keep_birinchi" | "down_ikkinchi"
+  | "up_ikkinchi" | "keep_ikkinchi" | "down_mutaxassis" | "keep_post" | "fail";
+export type AttNext = { score: number; gap: number; verdict: AttVerdict };
+export type AttResult = {
+  subject: string; category: AttCategory | null; section: AttSection; correct: number; total: number;
+  points: number; max_points: number; score: number; verdict: AttVerdict | null; next: AttNext | null;
+  last: number | null; best: number; record: boolean; sections: Partial<Record<AttPart, [number, number]>> | null;
+};
+export type AttGroup = { subject: string; section: AttSection; tests: number; best: number; avg: number; last: number;
+  trend: number[]; verdict: AttVerdict | null; next: AttNext | null };
+export type AttOverview = {
+  subjects: { key: string; uz: string; ru: string; en: string }[];
+  categories: { key: AttCategory; thresholds: number[] }[];
+  sections: { key: AttSection; n: number; seconds: number; points: number; price_uzs: number; parts: { key: AttPart; n: number }[] | null }[];
+  free_first: boolean; daily_left: number; premium: boolean; balance_uzs: number; language: string;
+  profile: { subject: string; category: AttCategory } | null;
+  progress: { tests: number; groups: AttGroup[]; recent: { subject: string; section: AttSection; score: number; at: string }[] };
+  ready: boolean;
+};
 
 export type AvtTicket = { ticket: number; quiz_id: string; questions: number; pictures: number; status: "passed" | "failed" | null };
 export type Avtotest = {
@@ -196,6 +219,8 @@ export const api = {
   reset: (id: string, shuffle: boolean) => call<{ ok: true }>("POST", `/quiz/${encodeURIComponent(id)}/reset`, { shuffle }),
   mistakes: (quizId?: string) => call<{ items: Question[] }>("GET", "/mistakes" + (quizId ? `?quiz_id=${encodeURIComponent(quizId)}` : "")),
   mistakeAnswer: (quiz_id: string, q_key: string, choice: number[]) => call<Reveal>("POST", "/mistakes/answer", { quiz_id, q_key, choice }),
+  att: () => call<AttOverview>("GET", "/att"),
+  attJob: (body: { subject: string; category: AttCategory; section: AttSection }) => call<{ job_id: string }>("POST", "/att/job", body),
   createOptions: () => call<CreateOptions>("GET", "/create/options"),
   createTopic: (body: { topic: string; questions: number; lang: string; quiz_time: number }) =>
     call<{ job_id: string }>("POST", "/create/topic", body),

@@ -159,6 +159,8 @@ import uniduel_api  # noqa: E402  (⚔️ university duels: off with GAME_PHASE2
 app.include_router(uniduel_api.build_router(api_user))
 import wrapped_api  # noqa: E402  (🎆 2026 year-in-review story, 30 Dec - 15 Jan)
 app.include_router(wrapped_api.build_router(api_user))
+import attestation_api  # noqa: E402  (🎓 teacher attestation: subject -> category -> section, bot makes the test)
+app.include_router(attestation_api.build_router(api_user))
 import room_store  # noqa: E402  (⚔️ rooms kept 24 h in Supabase, played alone or live)
 
 # ==================== TEAM TEMPLATES ===================

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, ApiError, imageUrl, type Question } from "../api";
+import { api, ApiError, imageUrl, type AttResult, type Question } from "../api";
 import { t } from "../i18n";
 import { go } from "../router";
 import { addTime, setLastResult, takeTime, type Cell } from "../store";
@@ -119,13 +119,14 @@ export default function Player({ quizId, review = false }: Props) {
     const correct = cells.filter((c) => c === "ok").length;
     const wrong = cells.filter((c) => c === "bad").length;
     let seconds = (Date.now() - started.current) / 1000;
+    let att: AttResult | undefined;
     if (!review) {
       setBusy(true);
       try {
         const total = takeTime(quizId!) + seconds;
         started.current = Date.now();   // this visit's time is now counted in `total`
         seconds = total;
-        await api.finish(quizId!, Math.round(total));
+        att = (await api.finish(quizId!, Math.round(total))).attestation;
         finished.current = true;
       } catch (e) {
         setBusy(false);
@@ -133,7 +134,7 @@ export default function Player({ quizId, review = false }: Props) {
         return;
       }
     }
-    setLastResult({ mode: review ? "review" : "quiz", quizId, title, correct, wrong, skipped: cells.length - correct - wrong, total: cells.length, seconds, cells });
+    setLastResult({ mode: review ? "review" : "quiz", quizId, title, correct, wrong, skipped: cells.length - correct - wrong, total: cells.length, seconds, cells, att });
     go({ name: "result" }, true);
   };
 

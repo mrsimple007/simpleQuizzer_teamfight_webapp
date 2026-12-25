@@ -6,6 +6,7 @@ import { go } from "../router";
 import { getLastResult } from "../store";
 import { confirmDialog, shareQuiz, shareToGroup } from "../tg";
 import { Icon, toast } from "../ui";
+import { AttScore } from "./Attestation";
 
 // Up to this many questions the answer map shows numbered chips; above it, small squares.
 const NUMBERED_MAX = 60;
@@ -56,7 +57,7 @@ export default function Result({ me }: { me: Me }) {
       </header>
 
       <main className="screen-body" style={{ gap: 16, paddingTop: 10 }}>
-        <section className={`res-hero ${tier}`}>
+        {r.att ? <AttScore a={r.att} /> : <section className={`res-hero ${tier}`}>
           {tier === "hi" && <Sparkles />}
           <div className="res-ring" style={{ ["--p" as string]: pct }} role="img" aria-label={`${pct}%`}>
             <div>
@@ -68,7 +69,7 @@ export default function Result({ me }: { me: Me }) {
             {[0, 1, 2].map((i) => <span key={i} className={i < stars ? "on" : ""} style={{ animationDelay: `${520 + i * 140}ms` }}>★</span>)}
           </div>
           <h1 className="res-msg"><span aria-hidden="true">{emoji}</span> {msg}</h1>
-        </section>
+        </section>}
 
         <div className="res-stats">
           <Stat tone="ok" icon="✓" label={t("right")} value={String(r.correct)} />
@@ -99,8 +100,18 @@ export default function Result({ me }: { me: Me }) {
       </main>
 
       <footer className="screen-foot pl-foot" style={{ flexDirection: "column" }}>
+        {r.att && (
+          <div className="att-res-actions">
+            <button className="btn btn-primary btn-lg" onClick={() => go({ name: "att", s: r.att!.subject, c: r.att!.category || undefined }, true)}>
+              <Icon name="rotate" /> {t("attNew")}
+            </button>
+            <button className="btn btn-secondary btn-lg" onClick={() => { go({ name: "att" }, true); setTimeout(() => document.getElementById("att-my")?.scrollIntoView(), 600); }}>
+              {t("attResults")}
+            </button>
+          </div>
+        )}
         {r.wrong > 0 && (
-          <button className="btn btn-primary btn-lg btn-block" onClick={() => go({ name: "mistakes", quizId: r.quizId }, true)}>
+          <button className={`btn ${r.att ? "btn-secondary" : "btn-primary btn-lg"} btn-block`} onClick={() => go({ name: "mistakes", quizId: r.quizId }, true)}>
             <span aria-hidden="true">🧠</span> {t("reviewMistakesN", { n: r.wrong })}
           </button>
         )}
@@ -132,7 +143,7 @@ export default function Result({ me }: { me: Me }) {
             )}
           </div>
         )}
-        {r.mode === "quiz" && r.quizId && (
+        {r.mode === "quiz" && r.quizId && !r.att && (
           <button className="duel-cta press" onClick={duel}>
             <span className="e" aria-hidden="true">⚔️</span>
             <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 1, textAlign: "left" }}>

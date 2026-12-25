@@ -23,7 +23,8 @@ export type Route =
   | { name: "otmUni"; id: number }
   | { name: "daily" }
   | { name: "uniduel"; id?: number }       // ⚔️ university duels: the hub, or one duel
-  | { name: "wrapped"; demo?: boolean };   // 🎆 2026 year-in-review story (demo: sample numbers)
+  | { name: "wrapped"; demo?: boolean }    // 🎆 2026 year-in-review story (demo: sample numbers)
+  | { name: "att"; s?: string; c?: string };   // 🎓 teacher attestation (s, c: subject + category picked)
 
 export function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
@@ -50,6 +51,7 @@ export function parse(hash: string): Route {
     case "otm": return Number(parts[1]) > 0 ? { name: "otmUni", id: Number(parts[1]) } : { name: "rating", tab: "otm" };
     case "daily": return { name: "daily" };
     case "wrapped": return parts[1] === "demo" ? { name: "wrapped", demo: true } : { name: "wrapped" };
+    case "att": return { name: "att", ...(parts[1] ? { s: parts[1] } : {}), ...(parts[1] && parts[2] ? { c: parts[2] } : {}) };
     case "uniduel": return /^\d{1,15}$/.test(parts[1] ?? "") ? { name: "uniduel", id: Number(parts[1]) } : { name: "uniduel" };
     default: return { name: "library" };
   }
@@ -67,6 +69,7 @@ export function href(r: Route): string {
     case "battle": return r.duel ? "#/duel" : "#/battle";
     case "uniduel": return r.id ? `#/uniduel/${r.id}` : "#/uniduel";
     case "wrapped": return r.demo ? "#/wrapped/demo" : "#/wrapped";
+    case "att": return r.s ? `#/att/${encodeURIComponent(r.s)}${r.c ? `/${encodeURIComponent(r.c)}` : ""}` : "#/att";
     case "rating": return r.tab ? `#/rating/${r.tab}${r.tab === "otm" && r.join ? `/${r.req ? "r" : ""}${r.join}` : ""}` : "#/rating";
     default: return `#/${r.name}`;
   }

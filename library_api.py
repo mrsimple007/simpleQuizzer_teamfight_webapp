@@ -647,9 +647,15 @@ def build_router(current_user: Callable) -> APIRouter:
             meta = meta_of(row) or {}
             game_api.finish_later(uid, progress["correct"], total,
                                   bool(meta.get("exam")) and exam_passed(progress["correct"], total))
-        return {"correct": progress["correct"], "wrong": progress["wrong"],
-                "skipped": max(0, total - progress["correct"] - progress["wrong"]), "total": total,
-                "saved": bool(upd.data)}
+        out = {"correct": progress["correct"], "wrong": progress["wrong"],
+               "skipped": max(0, total - progress["correct"] - progress["wrong"]), "total": total,
+               "saved": bool(upd.data)}
+        if upd.data:   # 🎓 attestation test: stored once, with the score card's numbers (attestation_api)
+            from attestation_api import record_finish
+            att = await record_finish(row, uid, quiz_id, progress, total)
+            if att:
+                out["attestation"] = att
+        return out
 
     @router.post("/quiz/{quiz_id}/reset")
     async def reset(quiz_id: str, body: ResetBody, user: Dict = Depends(current_user)):

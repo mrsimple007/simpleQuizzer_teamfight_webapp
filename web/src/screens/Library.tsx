@@ -115,6 +115,17 @@ export default function Library({ me }: { me: Me }) {
           <span className="art" aria-hidden="true">🚗</span>
         </button>
 
+        <button className="hero-tile wide att-tile" onClick={() => go({ name: "att" })}>
+          <span style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "flex-start", maxWidth: "66%" }}>
+            <span className="tag">{t("attFreeFirst")}</span>
+            <span>
+              <span className="t" style={{ display: "block" }}>{t("attTile")}</span>
+              <span className="s" style={{ display: "block" }}>{t("attTileSub")}</span>
+            </span>
+          </span>
+          <span className="art" aria-hidden="true">🎓</span>
+        </button>
+
         <button className="hero-tile green" onClick={() => go({ name: "new", kind: "file" })}>
           <span className="circle"><Icon name="upload" /></span>
           <span><span className="t" style={{ display: "block" }}>{t("fromFile")}</span><span className="s" style={{ display: "block" }}>{t("tileFileSub")}</span></span>

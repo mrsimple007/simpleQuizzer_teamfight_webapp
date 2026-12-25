@@ -1402,8 +1402,7 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .wr-bar i.run { animation: wr-fill linear forwards; }
 @keyframes wr-fill { from { width: 0; } to { width: 100%; } }
 .wr-brand { position: relative; z-index: 3; margin-top: 14px; display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 14px; opacity: 0.92; }
-.wr-brand b { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--wr-ink); font: 900 10px var(--wr-disp); }
-.wr-s-calendar .wr-brand b { background: var(--wr-ink); color: #fff; }
+.wr-brand img { width: 30px; height: 30px; border-radius: 9px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25); }
 .wr-zone { position: absolute; top: 0; bottom: 0; z-index: 2; background: transparent; }
 .wr-zone-l { left: 0; width: 30%; } .wr-zone-r { right: 0; width: 70%; }
 .wr-zone:focus-visible { outline-offset: -6px; }
@@ -1703,3 +1702,37 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 @media (prefers-reduced-motion: reduce) {
   .att *, .att-gen *, .att-score * { animation: none !important; }
 }
+
+/* 📤 share any slide: Story (Telegram 7.8+) or a chat */
+.wr-share { position: absolute; z-index: 5; right: 18px; bottom: calc(22px + var(--safe-b)); width: 52px; height: 52px; border-radius: 50%;
+  display: grid; place-items: center; color: #fff; background: rgba(14, 11, 30, 0.42); border: 1px solid rgba(255, 255, 255, 0.28);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  animation: wr-share-in 500ms 600ms var(--ease) both; }
+.wr-share .ico { width: 22px; height: 22px; transform: translate(-1px, 1px); }
+.wr-share:active { transform: scale(0.92); }
+@keyframes wr-share-in { from { opacity: 0; transform: scale(0.6); } }
+.wr-sheet-bg { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; background: rgba(5, 4, 14, 0.55);
+  animation: wr-fade 200ms ease both; }
+@keyframes wr-fade { from { opacity: 0; } }
+.wr-sheet { width: 100%; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px;
+  padding: 10px 18px calc(20px + var(--safe-b)); border-radius: 26px 26px 0 0; background: #17142b; color: #fff;
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.4); animation: wr-up 280ms var(--ease) both; }
+@keyframes wr-up { from { transform: translateY(100%); } }
+.wr-sheet-grip { align-self: center; width: 40px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, 0.25); margin-bottom: 6px; }
+.wr-sheet-t { font: 900 18px var(--wr-disp); }
+.wr-sheet-q { color: rgba(255, 255, 255, 0.75); font-size: 14px; margin-bottom: 4px; }
+.wr-sheet-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; border-radius: 16px;
+  font-weight: 900; font-size: 15.5px; background: rgba(255, 255, 255, 0.1); color: #fff; }
+.wr-sheet-btn.main { background: var(--wr-lime); color: var(--wr-ink); }
+.wr-sheet-btn.ghost { background: transparent; color: rgba(255, 255, 255, 0.7); min-height: 44px; }
+.wr-sheet-btn:disabled { opacity: 0.7; }
+.wr-sheet-btn .spinner { width: 18px; height: 18px; border-color: rgba(14, 11, 30, 0.25); border-top-color: var(--wr-ink); }
+
+/* logo: the app's loading screen and the attestation header */
+.boot { min-height: 86vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
+.boot-logo { width: 96px; height: 96px; border-radius: 26px; box-shadow: 0 12px 40px rgba(35, 144, 239, 0.35); animation: boot-in 600ms var(--ease) both, boot-glow 2.4s 600ms ease-in-out infinite; }
+.boot-name { font-size: 20px; font-weight: 900; letter-spacing: 0.04em; animation: boot-in 600ms 120ms var(--ease) both; }
+@keyframes boot-in { from { opacity: 0; transform: translateY(10px) scale(0.94); } }
+@keyframes boot-glow { 50% { box-shadow: 0 12px 54px rgba(35, 144, 239, 0.6); } }
+.att-brand { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; color: rgba(255, 255, 255, 0.78); letter-spacing: 0.02em; }
+.att-brand img { width: 24px; height: 24px; border-radius: 7px; }

@@ -11,7 +11,7 @@ type BackButton = { show(): void; hide(): void; onClick(cb: () => void): void; o
 
 type WebApp = {
   initData: string;
-  initDataUnsafe?: { user?: { id: number; first_name?: string; language_code?: string; photo_url?: string }; start_param?: string };
+  initDataUnsafe?: { user?: { id: number; first_name?: string; language_code?: string; photo_url?: string; is_premium?: boolean }; start_param?: string };
   ready(): void;
   expand(): void;
   platform?: string;
@@ -30,6 +30,7 @@ type WebApp = {
   HapticFeedback?: Haptic;
   BackButton?: BackButton;
   isVersionAtLeast?(v: string): boolean;
+  shareToStory?(mediaUrl: string, params?: { text?: string; widget_link?: { url: string; name?: string } }): void;   // Bot API 7.8+
   switchInlineQuery?(query: string, chatTypes?: ("users" | "bots" | "groups" | "channels")[]): void;
 };
 
@@ -137,4 +138,20 @@ export function shareToGroup(quizId: string): void {
 export function myPhoto(): string | undefined {
   const u = tg?.initDataUnsafe?.user?.photo_url;
   return u && /^https:\/\/[a-z0-9.-]*t\.me\//i.test(u) ? u : undefined;
+}
+
+/** Telegram's "post to Story" screen is there (Bot API 7.8+, phones). */
+export function canShareStory(): boolean {
+  try {
+    return !!tg?.shareToStory && !!tg.isVersionAtLeast?.("7.8");
+  } catch {
+    return false;
+  }
+}
+
+/** Opens "post to Story" with a picture URL; the link sticker is for Premium users only. */
+export function shareStory(url: string, text: string, link: string): void {
+  const premium = !!tg?.initDataUnsafe?.user?.is_premium;
+  tg?.shareToStory?.(url, { text: text.slice(0, premium ? 2048 : 200),
+    ...(premium ? { widget_link: { url: link, name: "SimpleQuizzer" } } : {}) });
 }

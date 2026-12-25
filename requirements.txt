@@ -6,3 +6,5 @@ uvloop
 supabase
 python-multipart
 httpx
+Pillow>=10.0
+qrcode>=7.4

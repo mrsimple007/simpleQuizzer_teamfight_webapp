@@ -210,6 +210,7 @@ export type Wrapped = {
 export const api = {
   me: () => call<Me>("GET", "/me"),
   wrapped: () => call<Wrapped>("GET", "/wrapped"),
+  wrappedShare: (slide: string, lang: string, demo: boolean) => call<{ url: string }>("POST", "/wrapped/share", { slide, lang, demo }),
   library: () => call<Library>("GET", "/library"),
   quiz: (id: string) => call<Quiz>("GET", `/quiz/${encodeURIComponent(id)}`),
   collection: (id: string) => call<CollectionView>("GET", `/collection/${encodeURIComponent(id)}`),

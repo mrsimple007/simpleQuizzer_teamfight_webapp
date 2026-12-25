@@ -146,6 +146,7 @@ export default function Attestation({ s, c }: { s?: string; c?: string }) {
   return (
     <div className="page att stagger">
       <section className="att-hero">
+        <div className="att-brand"><img src={`${import.meta.env.BASE_URL}brand/badge.png`} alt="" />SimpleQuizzer</div>
         <div className="att-hero-top">
           <span className="att-cap" aria-hidden="true">🎓</span>
           <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>

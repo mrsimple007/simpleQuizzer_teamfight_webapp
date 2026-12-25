@@ -77,3 +77,47 @@ def test_window(when, open_):
 def test_no_community_and_no_rank():
     r = wrapped_api.public({"quizzes": 1})
     assert r["community"] is None and r["top_pct"] is None and r["days"] == "" and len(r["months"]) == 12
+
+
+# ── 📤 share one slide to a Story ─────────────────────────────────────────────────────
+
+@pytest.fixture
+def share_client(client, monkeypatch):
+    monkeypatch.setattr(wrapped_api, "_pics", wrapped_api.OrderedDict())
+    monkeypatch.setattr(wrapped_api, "_rate", {})
+    app = FastAPI()
+    app.include_router(wrapped_api.build_router(lambda: {"id": client.uid["id"], "first_name": "Ali"}))
+    app.include_router(wrapped_api.build_public_router())
+    c = TestClient(app)
+    c.calls, c.uid = client.calls, client.uid
+    return c
+
+
+@pytest.mark.parametrize("slide", ["cover", "numbers", "calendar", "subjects", "rank", "family", "end"])
+def test_share_draws_each_slide(share_client, slide):
+    r = share_client.post("/api/wrapped/share", json={"slide": slide, "lang": "ru"})
+    assert r.status_code == 200, r.text
+    url = r.json()["url"]
+    assert url.startswith("https://") and url.endswith(".jpg")
+    img = share_client.get("/api/wrapped/img/" + url.rsplit("/", 1)[1])
+    assert img.status_code == 200 and img.headers["content-type"] == "image/jpeg" and img.content[:3] == b"\xff\xd8\xff"
+
+
+def test_share_rejects_and_limits(share_client):
+    assert share_client.post("/api/wrapped/share", json={"slide": "evil"}).status_code == 400
+    assert share_client.get("/api/wrapped/img/nope.jpg").status_code == 404
+    assert share_client.get("/api/wrapped/img/" + "a" * 30 + ".png").status_code == 404
+    codes = [share_client.post("/api/wrapped/share", json={"slide": "numbers", "demo": True}).status_code
+             for _ in range(wrapped_api.SHARES_PER_MIN + 1)]
+    assert codes[:-1] == [200] * wrapped_api.SHARES_PER_MIN and codes[-1] == 429
+
+
+def test_pictures_expire_and_are_capped(monkeypatch):
+    monkeypatch.setattr(wrapped_api, "_pics", wrapped_api.OrderedDict())
+    t0 = 1000.0
+    first = wrapped_api.keep_picture(b"x", now=t0)
+    for _ in range(wrapped_api.PICS_MAX):
+        wrapped_api.keep_picture(b"y", now=t0)
+    assert first not in wrapped_api._pics and len(wrapped_api._pics) == wrapped_api.PICS_MAX
+    wrapped_api.keep_picture(b"z", now=t0 + wrapped_api.PICS_TTL + 1)
+    assert len(wrapped_api._pics) == 1

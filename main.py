@@ -45,6 +45,8 @@ async def serve_index_html():
 APP_DIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "app_dist")
 if os.path.isdir(APP_DIST):
     app.mount("/app/assets", StaticFiles(directory=os.path.join(APP_DIST, "assets")), name="app-assets")
+    if os.path.isdir(os.path.join(APP_DIST, "brand")):     # the logo (web/public/brand)
+        app.mount("/app/brand", StaticFiles(directory=os.path.join(APP_DIST, "brand")), name="app-brand")
 
 @app.get("/app")
 @app.get("/app/")
@@ -159,6 +161,7 @@ import uniduel_api  # noqa: E402  (⚔️ university duels: off with GAME_PHASE2
 app.include_router(uniduel_api.build_router(api_user))
 import wrapped_api  # noqa: E402  (🎆 2026 year-in-review story, 30 Dec - 15 Jan)
 app.include_router(wrapped_api.build_router(api_user))
+app.include_router(wrapped_api.build_public_router())   # 📤 the shared story pictures (random-token links)
 import attestation_api  # noqa: E402  (🎓 teacher attestation: subject -> category -> section, bot makes the test)
 app.include_router(attestation_api.build_router(api_user))
 import room_store  # noqa: E402  (⚔️ rooms kept 24 h in Supabase, played alone or live)

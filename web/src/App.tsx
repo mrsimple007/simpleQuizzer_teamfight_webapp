@@ -96,7 +96,13 @@ export default function App() {
     );
   }
   if (!me) {
-    return <div className="empty" style={{ minHeight: "80vh", justifyContent: "center" }}><Spinner /></div>;
+    return (
+      <div className="boot" aria-busy="true">
+        <img className="boot-logo" src={`${import.meta.env.BASE_URL}brand/badge.png`} alt="SimpleQuizzer" />
+        <b className="boot-name">SimpleQuizzer</b>
+        <Spinner />
+      </div>
+    );
   }
 
   if (route.name === "quiz") return <><Player key={route.id} quizId={route.id} /><ToastHost /></>;

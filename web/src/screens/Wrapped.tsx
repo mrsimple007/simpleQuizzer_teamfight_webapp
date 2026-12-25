@@ -6,8 +6,8 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { api, ApiError, type Me, type Wrapped as W } from "../api";
 import { getLang, type Lang } from "../i18n";
-import { haptic, openTelegram, tg } from "../tg";
-import { Spinner } from "../ui";
+import { canShareStory, haptic, openTelegram, shareStory, tg } from "../tg";
+import { Icon, Spinner, toast } from "../ui";
 import { go } from "../router";
 
 const SLIDE_MS = 6500;
@@ -31,6 +31,12 @@ const TXT = {
     famQuizzes: "ta quiz yechildi", famQuestions: "ta savolga javob berildi",
     mine: "Ulardan {q} tasi — sizniki", minePct: "Ulardan {q} tasi — sizniki ({p}%)",
     thanks: "Biz bilan birga bo'lganingiz uchun rahmat! 2027-yilda ham birgamiz.", wish: "Yangi yil muborak!",
+    shareTitle: "Ulashish", toStory: "Storyga joylash", toChat: "Do'stga yuborish", cancel: "Bekor qilish",
+    making: "Rasm tayyorlanmoqda…", shareErr: "Rasmni tayyorlab bo'lmadi. Do'stga yuborib ko'ring",
+    shCover: "SimpleQuizzer bilan 2026-yilim 🎆", shNumbers: "2026-yilda {q} ta quiz yechdim va {c} ta to'g'ri javob berdim 💪",
+    shCalendar: "2026-yilda {n} kun bilim oldim 📅", shSubjects: "2026-yildagi sevimli mavzum: {s} 📚",
+    shRank: "Eng faol {p}% o'quvchilar qatoridaman 🏆", shCreator: "{n} ta quiz yaratdim, ularni {r} kishi yechdi ✍️",
+    shFamily: "{p} kishilik SimpleQuizzer oilasidaman ❤️ Yangi yil muborak!",
     endTitle: "Mening 2026-yilim", share: "Do'stlarga ulashish", again: "Boshidan ko'rish", close: "Yopish",
     chatHint: "Rasmlar kerakmi? Chatdagi «📸 Shu yerda ko'rish» tugmasini bosing",
     shareText: "Mening 2026-yilim SimpleQuizzer'da: {q} ta quiz, {c} ta to'g'ri javob! 🎆 Sen ham sinab ko'r:",
@@ -60,6 +66,12 @@ const TXT = {
     famQuizzes: "квизов решено", famQuestions: "ответов на вопросы",
     mine: "{q} из них — ваши", minePct: "{q} из них — ваши ({p}%)",
     thanks: "Спасибо, что были с нами! В 2027 году — снова вместе.", wish: "С Новым годом!",
+    shareTitle: "Поделиться", toStory: "Выложить в историю", toChat: "Отправить другу", cancel: "Отмена",
+    making: "Готовим картинку…", shareErr: "Не удалось сделать картинку. Попробуйте отправить другу",
+    shCover: "Мой 2026 год с SimpleQuizzer 🎆", shNumbers: "В 2026 году я решил(а) {q} квизов и дал(а) {c} верных ответов 💪",
+    shCalendar: "В 2026 году я учился(ась) {n} дней 📅", shSubjects: "Моя любимая тема 2026 года: {s} 📚",
+    shRank: "Я в числе {p}% самых активных 🏆", shCreator: "Я создал(а) {n} квизов, их решили {r} человек ✍️",
+    shFamily: "Я в семье SimpleQuizzer из {p} человек ❤️ С Новым годом!",
     endTitle: "Мой 2026 год", share: "Поделиться с друзьями", again: "Смотреть сначала", close: "Закрыть",
     chatHint: "Нужны картинки? Нажмите «📸 Показать здесь» в чате",
     shareText: "Мой 2026 год в SimpleQuizzer: {q} квизов, {c} верных ответов! 🎆 Попробуй и ты:",
@@ -89,6 +101,12 @@ const TXT = {
     famQuizzes: "quizzes solved", famQuestions: "questions answered",
     mine: "{q} of them were yours", minePct: "{q} of them were yours ({p}%)",
     thanks: "Thank you for being with us! Together again in 2027.", wish: "Happy New Year!",
+    shareTitle: "Share", toStory: "Post to Story", toChat: "Send to a friend", cancel: "Cancel",
+    making: "Making the picture…", shareErr: "Could not make the picture. Try sending it to a friend",
+    shCover: "My 2026 with SimpleQuizzer 🎆", shNumbers: "In 2026 I solved {q} quizzes and gave {c} right answers 💪",
+    shCalendar: "I learned on {n} days in 2026 📅", shSubjects: "My favourite topic of 2026: {s} 📚",
+    shRank: "I'm in the top {p}% most active 🏆", shCreator: "I made {n} quizzes and {r} people solved them ✍️",
+    shFamily: "I'm one of {p} people in the SimpleQuizzer family ❤️ Happy New Year!",
     endTitle: "My 2026", share: "Share with friends", again: "Watch again", close: "Close",
     chatHint: "Want the pictures? Tap «📸 Show here» in the chat",
     shareText: "My 2026 on SimpleQuizzer: {q} quizzes, {c} right answers! 🎆 Try it yourself:",
@@ -217,10 +235,10 @@ export default function Wrapped({ me, demo }: { me: Me; demo: boolean }) {
     );
   }
   if (!data) return <div className="wr wr-s-cover wr-msg"><Spinner /></div>;
-  return <Story d={data} tx={tx} lang={lang} name={(me.first_name || "").slice(0, 24)} />;
+  return <Story d={data} tx={tx} lang={lang} name={(me.first_name || "").slice(0, 24)} demo={demo} />;
 }
 
-function Story({ d, tx, lang, name }: { d: W; tx: Txt; lang: Lang; name: string }) {
+function Story({ d, tx, lang, name, demo }: { d: W; tx: Txt; lang: Lang; name: string; demo: boolean }) {
   const slides = useMemo(() => slidesFor(d), [d]);
   const [i, setI] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -247,14 +265,49 @@ function Story({ d, tx, lang, name }: { d: W; tx: Txt; lang: Lang; name: string 
     move(i + dir);
   };
 
-  const share = () => {
-    const text = fill(tx.shareText, { q: num(d.quizzes), c: num(d.correct) });
-    openTelegram(`https://t.me/share/url?url=${encodeURIComponent(d.share_link)}&text=${encodeURIComponent(text)}`);
-  };
   const kind = slides[i];
+  const [sheet, setSheet] = useState(false);
+  const [making, setMaking] = useState(false);
+  const story = canShareStory();
+  const stop = (e: { stopPropagation(): void }) => e.stopPropagation();   // taps on share never move or pause the story
+
+  /** What the slide says, as one line for a chat message or a Story caption. */
+  const slideText = (k: Kind) => {
+    switch (k) {
+      case "cover": return tx.shCover;
+      case "numbers": return fill(tx.shNumbers, { q: num(d.quizzes), c: num(d.correct) });
+      case "calendar": return fill(tx.shCalendar, { n: num(d.active_days) });
+      case "subjects": return d.subjects[0] ? fill(tx.shSubjects, { s: d.subjects[0].title }) : tx.shCover;
+      case "rank": return showRank(d) ? fill(tx.shRank, { p: d.top_pct ?? 0 }) : fill(tx.shCreator, { n: num(d.created), r: num(d.reach) });
+      case "family": return fill(tx.shFamily, { p: num(d.community?.players ?? 0) });
+      default: return fill(tx.shareText, { q: num(d.quizzes), c: num(d.correct) });
+    }
+  };
+  const openSheet = () => { haptic.select(); setSheet(true); };
+  const closeSheet = () => { if (!making) setSheet(false); };
+  const toChat = () => {
+    openTelegram(`https://t.me/share/url?url=${encodeURIComponent(d.share_link)}&text=${encodeURIComponent(slideText(kind))}`);
+    setSheet(false);
+  };
+  const toStory = async () => {
+    setMaking(true);
+    try {
+      const { url } = await api.wrappedShare(kind, lang, demo);
+      shareStory(url, `${slideText(kind)}\n@SimpleQuizzer_bot`, d.share_link);
+      haptic.ok();
+      setSheet(false);
+    } catch {
+      haptic.bad();
+      toast(tx.shareErr, "bad");
+    } finally {
+      setMaking(false);
+    }
+  };
+  const share = openSheet;
+  const hold = paused || sheet;
 
   return (
-    <div className={`wr wr-s-${kind}${paused ? " wr-paused" : ""}`} onPointerDown={down} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}
+    <div className={`wr wr-s-${kind}${hold ? " wr-paused" : ""}`} onPointerDown={down} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}
       onContextMenu={(e) => e.preventDefault()}>
       <div className="wr-grain" aria-hidden="true" />
       {kind === "family" && <Snow />}
@@ -262,12 +315,12 @@ function Story({ d, tx, lang, name }: { d: W; tx: Txt; lang: Lang; name: string 
         {slides.map((_, k) => (
           <span key={k} className="wr-bar">
             <i className={k < i ? "done" : k === i && !last ? "run" : k === i ? "done" : ""}
-              style={k === i && !last ? { animationDuration: `${SLIDE_MS}ms`, animationPlayState: paused ? "paused" : "running" } : undefined}
+              style={k === i && !last ? { animationDuration: `${SLIDE_MS}ms`, animationPlayState: hold ? "paused" : "running" } : undefined}
               onAnimationEnd={k === i ? () => move(i + 1) : undefined} />
           </span>
         ))}
       </div>
-      <div className="wr-brand" aria-hidden="true"><b>SQ</b>SimpleQuizzer · 2026</div>
+      <div className="wr-brand" aria-hidden="true"><img src={`${import.meta.env.BASE_URL}brand/badge.png`} alt="" />SimpleQuizzer · 2026</div>
       {!last && <>
         <button className="wr-zone wr-zone-l" aria-label={tx.prev} onClick={() => tap(-1)} />
         <button className="wr-zone wr-zone-r" aria-label={tx.next} onClick={() => tap(1)} />
@@ -281,6 +334,27 @@ function Story({ d, tx, lang, name }: { d: W; tx: Txt; lang: Lang; name: string 
         {kind === "family" && <Family d={d} tx={tx} lang={lang} />}
         {kind === "end" && <End d={d} tx={tx} name={name} onShare={share} onAgain={() => move(0)} />}
       </div>
+      {!last && (
+        <button className="wr-share" aria-label={tx.shareTitle} onPointerDown={stop} onPointerUp={stop} onClick={openSheet}>
+          <Icon name="send" />
+        </button>
+      )}
+      {sheet && (
+        <div className="wr-sheet-bg" onPointerDown={stop} onPointerUp={stop} onClick={closeSheet}>
+          <div className="wr-sheet" role="dialog" aria-label={tx.shareTitle} onClick={stop}>
+            <span className="wr-sheet-grip" aria-hidden="true" />
+            <b className="wr-sheet-t">{tx.shareTitle}</b>
+            <p className="wr-sheet-q">{slideText(kind)}</p>
+            {story && (
+              <button className="wr-sheet-btn main" disabled={making} onClick={toStory}>
+                {making ? <><Spinner /> {tx.making}</> : <>📲 {tx.toStory}</>}
+              </button>
+            )}
+            <button className={`wr-sheet-btn ${story ? "" : "main"}`} disabled={making} onClick={toChat}>💬 {tx.toChat}</button>
+            <button className="wr-sheet-btn ghost" disabled={making} onClick={closeSheet}>{tx.cancel}</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

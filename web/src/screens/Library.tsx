@@ -180,7 +180,7 @@ export default function Library({ me }: { me: Me }) {
                 <span className="body">
                   <span className="ttl ellipsis">{c.title}</span>
                   <span className="meta">
-                    <span>{t("questionsN", { n: c.total })}</span><span>{t("partsN", { n: c.parts.length })}</span>
+                    <span>{t("questionsN", { n: c.total })}</span><span>{c.topics ? t("topicsN", { n: c.topics }) : t("partsN", { n: c.parts.length })}</span>
                     {c.mine === false && <span className="col-shared">{t("colShared")}</span>}
                   </span>
                 </span>

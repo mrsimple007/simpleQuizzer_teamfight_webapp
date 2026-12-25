@@ -338,6 +338,30 @@ def part_sizes_of(row: Dict, counts: Dict[str, int]) -> List[int]:
     return [int(counts.get(pid) or 0) for pid in ids]
 
 
+def part_topics_of(row: Dict) -> Optional[List[Dict]]:
+    """📑 For a file split by topic (bot repo: handlers/quiz_topics.py), per part:
+    {"i": topic index, "topic": name, "tn": part number inside the topic, "tparts": its parts}.
+    The name "" = questions above the first topic line. None: no topics (fewer than 2)."""
+    names = row.get("part_topics")
+    if not isinstance(names, list) or len(names) != len(row.get("part_ids") or []):
+        return None
+    out: List[Dict] = []
+    for name in (str(x or "") for x in names[:COLLECTION_MAX_PARTS]):
+        last = out[-1] if out else None
+        if last and last["topic"] == name:
+            out.append({"i": last["i"], "topic": name, "tn": last["tn"] + 1})
+        else:
+            out.append({"i": last["i"] + 1 if last else 0, "topic": name, "tn": 1})
+    if not out or out[-1]["i"] == 0:
+        return None
+    counts: Dict[int, int] = {}
+    for x in out:
+        counts[x["i"]] = x["tn"]
+    for x in out:
+        x["tparts"] = counts[x["i"]]
+    return out
+
+
 def best_percents(attempts: List[Dict]) -> Dict[str, int]:
     """{quiz_id: best %} from quiz_attempts rows (the bot's collection menu uses the same)."""
     best: Dict[str, int] = {}
@@ -354,11 +378,16 @@ def best_percents(attempts: List[Dict]) -> Dict[str, int]:
 def collection_view(row: Dict, user_id: int, sizes: List[int],
                     progress: Dict[str, Dict], best: Dict[str, int]) -> Dict:
     """The collection screen: every part with my state, and the part to go on with
-    (one I started first, else the first one not done)."""
+    (one I started first, else the first one not done). With topics every part has its place
+    in them, and the question numbers start again in every topic."""
+    topics = part_topics_of(row)
     ids = [str(x) for x in (row.get("part_ids") or [])][:COLLECTION_MAX_PARTS]
     parts, start = [], 1
     for n, (pid, size) in enumerate(zip(ids, sizes), 1):
         p = progress.get(pid) or {}
+        place = topics[n - 1] if topics else None
+        if place and place["tn"] == 1:
+            start = 1
         answered = len(p.get("answers") or {})
         if size:
             answered = min(answered, size)
@@ -367,6 +396,7 @@ def collection_view(row: Dict, user_id: int, sizes: List[int],
             "from": start if size else None, "to": start + size - 1 if size else None,
             "answered": answered, "best": best.get(pid),
             "done": pid in best or bool(p.get("finished_at")),
+            **(place or {}),
         })
         start += size
     done = [x for x in parts if x["done"]]
@@ -378,7 +408,7 @@ def collection_view(row: Dict, user_id: int, sizes: List[int],
         "total": row.get("total_questions") or sum(sizes),
         "time_per_question": row.get("quiz_time") or 30,
         "is_owner": row.get("user_id") == user_id,
-        "parts": parts, "done": len(done),
+        "parts": parts, "done": len(done), "topics": topics[-1]["i"] + 1 if topics else 0,
         "avg": round(sum(scored) / len(scored)) if scored else None,
         "next": nxt["quiz_id"] if nxt else None,
     }
@@ -390,8 +420,11 @@ def part_position(row: Dict, quiz_id: str) -> Optional[Dict]:
     if quiz_id not in ids:
         return None
     n = ids.index(quiz_id) + 1
+    topics = part_topics_of(row)
     return {"id": row["id"], "title": row.get("title") or "Quiz", "n": n, "parts": len(ids),
-            "next": ids[n] if n < len(ids) else None}
+            "next": ids[n] if n < len(ids) else None,
+            "place": topics[n - 1] if topics else None,
+            "next_place": topics[n] if topics and n < len(ids) else None}
 
 
 def opened_ids(events: List[Dict], skip: set, limit: int) -> List[str]:
@@ -407,8 +440,10 @@ def opened_ids(events: List[Dict], skip: set, limit: int) -> List[str]:
 
 
 def collection_item(c: Dict, mine: bool) -> Dict:
+    topics = part_topics_of(c)
     return {"id": c["id"], "title": c["title"], "total": c["total_questions"],
-            "parts": c["part_ids"], "created_at": c["created_at"], "mine": mine}
+            "parts": c["part_ids"], "created_at": c["created_at"], "mine": mine,
+            "topics": topics[-1]["i"] + 1 if topics else 0}
 
 
 def verify_app_token(token: str, signers: List[str]) -> Optional[dict]:
@@ -474,7 +509,7 @@ def build_router(current_user: Callable) -> APIRouter:
         await _settled_user(uid)
         lib = await _run(lambda: _sb().rpc("library_quizzes", {"p_user_id": uid, "p_limit": LIBRARY_LIMIT}).execute())
         cols = await _run(lambda: _sb().table("quiz_collections_simplequiz")
-                          .select("id,title,total_questions,part_ids,created_at")
+                          .select("id,title,total_questions,part_ids,part_topics,created_at")
                           .eq("user_id", uid).order("created_at", desc=True).limit(LIBRARY_LIMIT).execute())
         own = cols.data or []
         opened = await _opened_collections(uid, {c["id"] for c in own})
@@ -499,7 +534,7 @@ def build_router(current_user: Callable) -> APIRouter:
             if not ids:
                 return []
             r = await _run(lambda: _sb().table("quiz_collections_simplequiz")
-                           .select("id,title,total_questions,part_ids,created_at").in_("id", ids).execute())
+                           .select("id,title,total_questions,part_ids,part_topics,created_at").in_("id", ids).execute())
             by_id = {c["id"]: c for c in (r.data or [])}
             return [by_id[i] for i in ids if i in by_id]
         except Exception as e:
@@ -513,7 +548,7 @@ def build_router(current_user: Callable) -> APIRouter:
         uid = user["id"]
         await _settled_user(uid)
         r = await _run(lambda: _sb().table("quiz_collections_simplequiz")
-                       .select("id,user_id,title,part_ids,part_sizes,quiz_time,total_questions")
+                       .select("id,user_id,title,part_ids,part_sizes,part_topics,quiz_time,total_questions")
                        .eq("id", collection_id).limit(1).execute())
         row = (r.data or [None])[0]
         ids = [str(x) for x in ((row or {}).get("part_ids") or [])][:COLLECTION_MAX_PARTS]

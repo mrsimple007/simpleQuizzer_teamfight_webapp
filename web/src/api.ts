@@ -7,13 +7,16 @@ export type LibraryTest = {
   answered: number; correct: number; wrong: number; finished_at: string | null;
   last_activity: string; mistakes: number;
 };
-export type Collection = { id: string; title: string; total: number; parts: string[]; created_at: string; mine?: boolean };
+export type Collection = { id: string; title: string; total: number; parts: string[]; created_at: string; mine?: boolean; topics?: number };
+/** 📑 A part's place in its topic (a file split by topic): i = topic index, tn of tparts. */
+export type TopicPlace = { i: number; topic: string; tn: number; tparts: number };
 /** 📚 One collection's screen: each part with my state; next = the part to go on with. */
 export type CollectionPart = { quiz_id: string; n: number; size: number; from: number | null; to: number | null;
-  answered: number; best: number | null; done: boolean };
+  answered: number; best: number | null; done: boolean } & Partial<TopicPlace>;
 export type CollectionView = { id: string; title: string; total: number; time_per_question: number; is_owner: boolean;
-  parts: CollectionPart[]; done: number; avg: number | null; next: string | null };
-export type PartPosition = { id: string; title: string; n: number; parts: number; next: string | null };
+  parts: CollectionPart[]; done: number; avg: number | null; next: string | null; topics?: number };
+export type PartPosition = { id: string; title: string; n: number; parts: number; next: string | null;
+  place?: TopicPlace | null; next_place?: TopicPlace | null };
 export type Library = { continue: LibraryTest | null; tests: LibraryTest[]; collections: Collection[]; mistakes_total: number };
 
 export type Question = {
@@ -149,7 +152,8 @@ export type CreateOptions = {
 export type SplitResult = {
   total: number; price_uzs: number; format: string | null; guessed: boolean; no_answer: number; atlas: boolean;
   sizes: { size: number; parts: number }[];
-  collection_id?: string | null; parts?: { quiz_id: string; size: number }[];
+  topics?: { name: string; size: number }[];
+  collection_id?: string | null; parts?: { quiz_id: string; size: number; topic?: string | null }[];
 };
 export type Job = {
   status: "queued" | "processing" | "parsed" | "done" | "failed"; error: string | null; quiz_id: string | null;

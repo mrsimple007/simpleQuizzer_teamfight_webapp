@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, type Me, type PartPosition } from "../api";
 import { startDuel } from "../duel";
+import { placeLabel } from "../topics";
 import { t, duration } from "../i18n";
 import { go } from "../router";
 import { getLastResult } from "../store";
@@ -121,7 +122,7 @@ export default function Result({ me }: { me: Me }) {
               <button className="col-next press" onClick={() => go({ name: "quiz", id: pos.next! }, true)}>
                 <span className="e" aria-hidden="true">📚</span>
                 <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 1, textAlign: "left" }}>
-                  <b>{t("colNextPart", { n: pos.n + 1 })}</b>
+                  <b className="ellipsis">{pos.next_place ? t("colNextX", { x: placeLabel(pos.next_place) }) : t("colNextPart", { n: pos.n + 1 })}</b>
                   <span className="ellipsis">{t("colOfParts", { n: pos.n, total: pos.parts })} · {pos.title}</span>
                 </span>
                 <Icon name="chevron" />

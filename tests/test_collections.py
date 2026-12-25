@@ -59,7 +59,8 @@ def test_view_unknown_size_has_no_range():
 
 
 def test_part_position():
-    assert lib.part_position(row(), "a") == {"id": CID, "title": "Biologiya", "n": 1, "parts": 3, "next": "b"}
+    assert lib.part_position(row(), "a") == {"id": CID, "title": "Biologiya", "n": 1, "parts": 3, "next": "b",
+                                             "place": None, "next_place": None}
     assert lib.part_position(row(), "c")["next"] is None
     assert lib.part_position(row(), "zzz") is None
 
@@ -74,4 +75,25 @@ def test_opened_ids_newest_first_no_repeats_no_mine():
 def test_collection_item_marks_mine():
     c = {"id": CID, "title": "T", "total_questions": 5, "part_ids": ["a"], "created_at": "2026-12-22"}
     assert lib.collection_item(c, False) == {"id": CID, "title": "T", "total": 5, "parts": ["a"],
-                                             "created_at": "2026-12-22", "mine": False}
+                                             "created_at": "2026-12-22", "mine": False, "topics": 0}
+
+
+def test_topics_place_every_part_and_restart_the_numbers():
+    r = row(part_topics=["Yurak", "Yurak", "Buyrak"])
+    v = lib.collection_view(r, 1, [50, 20, 9], progress={}, best={})
+    a, b, c = v["parts"]
+    assert v["topics"] == 2
+    assert (a["i"], a["topic"], a["tn"], a["tparts"], a["from"], a["to"]) == (0, "Yurak", 1, 2, 1, 50)
+    assert (b["i"], b["tn"], b["from"], b["to"]) == (0, 2, 51, 70)
+    assert (c["i"], c["topic"], c["tn"], c["tparts"], c["from"], c["to"]) == (1, "Buyrak", 1, 1, 1, 9)
+    p = lib.part_position(r, "b")
+    assert p["place"]["topic"] == "Yurak" and p["next_place"]["topic"] == "Buyrak"
+    assert lib.part_position(r, "c")["next_place"] is None
+    item = {"id": CID, "title": "T", "total_questions": 5, "part_ids": ["a", "b", "c"], "created_at": "x"}
+    assert lib.collection_item({**item, "part_topics": ["A", "B", "B"]}, True)["topics"] == 2
+
+
+def test_broken_or_single_topic_is_an_ordinary_collection():
+    for bad in (None, [], ["Yurak"], ["Yurak"] * 3, "Yurak"):
+        v = lib.collection_view(row(part_topics=bad), 1, [50, 50, 20], progress={}, best={})
+        assert v["topics"] == 0 and "topic" not in v["parts"][0] and v["parts"][2]["from"] == 101

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, uploadForQuiz, type CreateOptions, type Job, type SplitResult } from "../api";
+import { partTitle } from "../topics";
 import { t, money } from "../i18n";
 import { go } from "../router";
 import { haptic, openTelegram, tg } from "../tg";
@@ -198,7 +199,7 @@ export default function SplitQuiz() {
           </div>
           {parts.map((p, i) => (
             <button key={p.quiz_id} className="row-link" onClick={() => go({ name: "quiz", id: p.quiz_id })}>
-              <span style={{ flex: 1 }}>{t("partN", { n: i + 1 })}</span>
+              <span className="ellipsis" style={{ flex: 1, minWidth: 0, textAlign: "left" }}>{partTitle(parts, i)}</span>
               <span className="label">{t("questionsN", { n: p.size })}</span>
               <span className="muted"><Icon name="chevron" /></span>
             </button>
@@ -258,6 +259,15 @@ export default function SplitQuiz() {
                 <span style={{ fontWeight: 500, fontSize: 16 }}>{t("foundN", { n: res.total })}</span>
               </div>
               {res.format && <span className="label">{t("formatLine", { f: res.format })}</span>}
+              {!!res.topics?.length && (
+                <div className="split-topics">
+                  <b>📑 {t("topicsN", { n: res.topics.length })}</b>
+                  <ul>{res.topics.map((x, i) => (
+                    <li key={i}><span className="ellipsis">{x.name || t("topicOther")}</span><span className="num">{x.size}</span></li>
+                  ))}</ul>
+                  <span className="label">{t("topicsNote")}</span>
+                </div>
+              )}
               {res.atlas && <span className="label">{t("atlasNote")}</span>}
               {res.guessed && <p style={{ fontSize: 13, color: "var(--accent)" }}>{t("guessedNote")}</p>}
               {!res.guessed && res.no_answer > 0 && <p className="dim" style={{ fontSize: 13 }}>{t("skippedNote", { n: res.no_answer })}</p>}
@@ -268,7 +278,7 @@ export default function SplitQuiz() {
                 <div className="seg wide" role="radiogroup" aria-label={t("partSize")}>
                   {res.sizes.map((x) => (
                     <button key={x.size} role="radio" aria-checked={size === x.size} onClick={() => { haptic.select(); setSize(x.size); }}>
-                      {x.parts === 1 ? t("allParts") : t("sizeParts", { s: x.size, p: x.parts })}
+                      {res.topics?.length && x.size === res.total ? t("sizeTopics", { p: x.parts }) : x.parts === 1 ? t("allParts") : t("sizeParts", { s: x.size, p: x.parts })}
                     </button>
                   ))}
                 </div>

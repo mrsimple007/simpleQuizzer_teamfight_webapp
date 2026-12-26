@@ -321,10 +321,8 @@ function Story({ d, tx, lang, name, demo }: { d: W; tx: Txt; lang: Lang; name: s
         ))}
       </div>
       <div className="wr-brand" aria-hidden="true"><img src={`${import.meta.env.BASE_URL}brand/badge.png`} alt="" />SimpleQuizzer · 2026</div>
-      {!last && <>
-        <button className="wr-zone wr-zone-l" aria-label={tx.prev} onClick={() => tap(-1)} />
-        <button className="wr-zone wr-zone-r" aria-label={tx.next} onClick={() => tap(1)} />
-      </>}
+      {i > 0 && <button className="wr-zone wr-zone-l" aria-label={tx.prev} onClick={() => tap(-1)} />}
+      {!last && <button className="wr-zone wr-zone-r" aria-label={tx.next} onClick={() => tap(1)} />}
       <div className={`wr-body ${dir > 0 ? "wr-fwd" : "wr-back"}`} key={i} aria-live="polite">
         {kind === "cover" && <Cover tx={tx} name={name} />}
         {kind === "numbers" && <Numbers d={d} tx={tx} />}

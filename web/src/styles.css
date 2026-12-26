@@ -1422,7 +1422,9 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .wr-paused .wr-body { transform: scale(0.985); transition: transform 200ms var(--ease); }
 .wr-pill-sun { background: var(--wr-sun); color: var(--wr-ink); }
 .wr-mine { margin: -4px 0 2px; animation: wr-pop 600ms 1500ms var(--ease) both; }
-.wr-s-end .wr-body { z-index: 4; }
+/* the end slide has buttons: they sit above the tap zones, the rest of the slide lets a left tap through (back) */
+.wr-s-end .wr-body { z-index: 4; pointer-events: none; }
+.wr-s-end .wr-body button { pointer-events: auto; }
 @keyframes wr-in { from { opacity: 0; transform: translateY(14px) scale(0.985); } to { opacity: 1; transform: none; } }
 .wr-col { display: flex; flex-direction: column; gap: 10px; }
 .wr-col > * { animation: wr-in 520ms var(--ease) both; }

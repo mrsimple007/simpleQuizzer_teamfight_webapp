@@ -40,8 +40,8 @@ def _sb():
         url, key = os.getenv("QUIZ_SUPABASE_URL"), os.getenv("QUIZ_SUPABASE_KEY")
         if not url or not key:
             raise HTTPException(503, "Library is not configured")
-        from supabase import create_client
-        _client = create_client(url, key)
+        from supabase_http import make_client     # HTTP/1.1: one connection per thread, not one shared HTTP/2
+        _client = make_client(url, key)
     return _client
 
 

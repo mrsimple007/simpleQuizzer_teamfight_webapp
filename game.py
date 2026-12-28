@@ -199,6 +199,8 @@ BADGES: List[Badge] = [
     Badge(37, "kunlik_early", "kunlik", 50, lambda x: _c(x, "kunlik_early") >= 1),
     Badge(38, "author_50", "create", 150, lambda x: _s(x, "author_players") >= 50),
     Badge(39, "comeback", "streak", 50, lambda x: _c(x, "kunlik_comeback") >= 1, secret=True),
+    # 2026-12-28: a week in the players board's top 3 (bot: week_rewards_simplequiz; the ⭐ come every week)
+    Badge(40, "week_top3", "otm", 150, lambda x: _s(x, "week_top3") >= 1),
 ]
 _BY_BIT = {b.bit: b for b in BADGES}
 assert len(_BY_BIT) == len(BADGES), "badge bits must be unique"

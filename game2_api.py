@@ -88,6 +88,40 @@ async def cert_progress(uid: int, uni_id: Optional[int], today) -> Optional[Dict
             "team_place": team, "team_min": CERT_TEAM_MIN}
 
 
+# 👥 players tab (owner, 2026-12-28): the month's top 3 students (the personal certificates),
+# my distance to them, and the weekly top 3 prize. Read for everyone at most every CERT_TTL.
+WEEK_STARS = [100, 60, 40]           # bot repo src/week_rewards.py STARS
+_mtop: Dict[str, object] = {"at": 0.0, "month": None, "rows": None}
+
+
+async def month_students(month: str) -> Optional[List[Dict]]:
+    """This month's 3 best students (picked a university; same ball as the certificates).
+    None if unreadable."""
+    if _mtop["month"] != month or time.time() - float(_mtop["at"]) >= CERT_TTL:
+        try:
+            got = await g._rpc("otm_top_students", {"p_user_id": 0, "p_period": "month", "p_limit": 3}) or []
+            rows = [{"rank": int(r["rank"]), "first_name": str(r.get("first_name") or "")[:32],
+                     "ball": int(r.get("ball") or 0), "uni": (r.get("short") or None)}
+                    for r in got if int(r.get("ball") or 0) > 0 and not r.get("is_me")][:3]
+        except Exception as e:
+            logger.warning(f"[GAME2] month students unavailable: {type(e).__name__}")
+            rows = None
+        _mtop.update(at=time.time(), month=month, rows=rows)
+    return _mtop["rows"]
+
+
+async def players_month(uid: int, today) -> Optional[Dict]:
+    """The players tab's monthly card. None with phase 2 off."""
+    if not g.phase2():
+        return None
+    row = await g._profile_row(uid)
+    uni = row.get("university_id")
+    return {"top": await month_students(today.replace(day=1).isoformat()) or [],
+            "ends": month_end(today), "has_uni": bool(uni),
+            "cert": await cert_progress(uid, uni, today) if uni else None,
+            "week_stars": WEEK_STARS}
+
+
 def month_end(today) -> str:
     """The last day of this month (Tashkent), for "N kun qoldi"."""
     import calendar

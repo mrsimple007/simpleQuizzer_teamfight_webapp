@@ -184,7 +184,13 @@ def build_router(current_user: Callable) -> APIRouter:
                 rows = await game_api.week_board(uid, LEADERBOARD_SIZE)
                 await game_api.add_emojis(rows)
                 await game_api.add_uni_places(rows)
-                return {"week_start": week_start,
+                month = None
+                try:                  # 🎖 month's top 3 students, my certificate gap, weekly prize
+                    import game2_api
+                    month = await game2_api.players_month(uid, today)
+                except Exception as e:
+                    logger.warning(f"[PROFILE] players month card unavailable: {type(e).__name__}")
+                return {"week_start": week_start, "month": month,
                         "rows": game_api.board_view(rows, await game_api.board_moves(rows),
                                                     game_api.board_recent(rows), await game_api.board_unis(rows))}
             except Exception as e:

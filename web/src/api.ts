@@ -134,8 +134,16 @@ export type LeaderRow = {
   // with the game on: place in the list (for the card), level, frame, whether the card opens
   pos?: number; level?: number; frame?: number; emoji?: number; place?: number; uni_place?: number; can_open?: boolean;
   move?: number; new?: boolean;      // ▲▼ places since yesterday (this week); new: not on the board yesterday
-  recent?: number;                    // right answers added in the last ~3 hours (only when above 0)
+  recent?: number;                    // ball added in the last ~3 hours (only when above 0)
+  ball?: number;                      // this week's ball: the board is ranked by it (2026-12-28)
   uni?: string;                       // the player's university (short name), when picked
+};
+/** 👥 the players tab's monthly card: the month's top 3 students (personal certificates),
+ *  my gap to them (with a university picked), the weekly top 3 prize. */
+export type PlayersMonth = {
+  top: { rank: number; first_name: string; ball: number; uni: string | null }[];
+  ends: string; has_uni: boolean; week_stars: number[];
+  cert: { ball: number; top_gap: number; team_place: number | null; team_min: number } | null;
 };
 export type PlayerCard = {
   first_name: string; is_me: boolean; rank: number; correct: number; level: number; into: number; need: number;
@@ -240,7 +248,7 @@ export const api = {
   avtotest: (lang: string) => call<Avtotest>("GET", `/avtotest?lang=${encodeURIComponent(lang)}`),
   premium: () => call<PremiumState & { plans: Plan[]; week?: WeekPlan | null }>("GET", "/premium"),
   profile: () => call<Profile>("GET", "/profile"),
-  leaderboard: () => call<{ week_start: string; rows: LeaderRow[] }>("GET", "/leaderboard"),
+  leaderboard: () => call<{ week_start: string; rows: LeaderRow[]; month?: PlayersMonth | null }>("GET", "/leaderboard"),
   decks: () => call<{ decks: { quiz_id: string; title: string; total: number; last_activity: string | null }[] }>("GET", "/flashcards"),
   flashcards: (id: string) => call<{ id: string; title: string; cards: Flashcard[] }>("GET", `/flashcards/${encodeURIComponent(id)}`),
   game: () => call<GameState>("GET", "/game"),

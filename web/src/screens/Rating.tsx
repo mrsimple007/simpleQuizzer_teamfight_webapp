@@ -1,13 +1,14 @@
 // 🏆 The Reyting tab: everything ranked in one place.
 //   🏛 OTMlar      the weekly university board (phase 2)
-//   👥 O'yinchilar this week's players by correct answers
+//   👥 O'yinchilar this week's players by ball (2026-12-28; correct answers before), with the
+//                  monthly certificate race and the weekly top 3 prize on top
 //   🎓 Mening OTMim my university's students by ball (phase 2)
 // With phase 2 off only the players board is shown. A hero on top counts down to the end
 // of the week (Monday 00:00 Tashkent) and three tiles show my places at a glance; a tile
 // opens its segment (today's ball is shown, not a link). Names are first names only, user ids never reach the page.
 // Styles: .rt-* in styles.css (the boards reuse .otm-* and .lb-*).
 import { useEffect, useState, type CSSProperties } from "react";
-import { api, ApiError, type LeaderRow, type Me, type Otm as OtmData, type OtmPage } from "../api";
+import { api, ApiError, type LeaderRow, type Me, type Otm as OtmData, type OtmPage, type PlayersMonth } from "../api";
 import { t, money, type TKey } from "../i18n";
 import { go, href, type RatingTab } from "../router";
 import { Icon, Spinner } from "../ui";
@@ -44,12 +45,13 @@ export default function Rating({ me, tab, join, req, openPicker }: { me: Me; tab
   const p2 = g?.phase2 === true;
   const [seg, setSeg] = useState<RatingTab | undefined>(tab);
   const [board, setBoard] = useState<LeaderRow[] | null>(null);
+  const [month, setMonth] = useState<PlayersMonth | null>(null);
   const [weekStart, setWeekStart] = useState<string>(thisMonday());
   const [otm, setOtm] = useState<OtmData | null>(null);
   const [otmErr, setOtmErr] = useState<string | null>(null);
 
   const loadBoard = () => {
-    api.leaderboard().then((b) => { setBoard(b.rows); if (b.week_start) setWeekStart(b.week_start); }).catch(() => setBoard([]));
+    api.leaderboard().then((b) => { setBoard(b.rows); setMonth(b.month ?? null); if (b.week_start) setWeekStart(b.week_start); }).catch(() => setBoard([]));
   };
   const loadOtm = () => {
     setOtmErr(null);
@@ -74,7 +76,7 @@ export default function Rating({ me, tab, join, req, openPicker }: { me: Me; tab
       <Hero weekStart={weekStart} />
 
       <div className={`rt-tiles ${p2 ? "" : "one"}`}>
-        <Tile e="👥" k="rtMyPlace" v={myRow ? `#${myRow.rank}` : "—"} sub={myRow ? t("correctN", { n: myRow.correct }) : t("rtNotRanked")}
+        <Tile e="👥" k="rtMyPlace" v={myRow ? `#${myRow.rank}` : "—"} sub={myRow ? scoreText(myRow) : t("rtNotRanked")}
           on={active === "players"} onClick={p2 ? () => pick("players") : undefined} />
         {p2 && (
           <>
@@ -98,7 +100,7 @@ export default function Rating({ me, tab, join, req, openPicker }: { me: Me; tab
 
       {g === undefined && <div className="empty"><Spinner /></div>}
 
-      {g !== undefined && active === "players" && <Players board={board} me={me} onStale={loadBoard} />}
+      {g !== undefined && active === "players" && <Players board={board} me={me} month={month} onStale={loadBoard} />}
 
       {g !== undefined && active !== "players" && (
         <>
@@ -163,27 +165,33 @@ function Tile({ e, k, v, sub, on, onClick }: { e: string; k: TKey; v: string; su
 
 // ── 👥 players this week ──
 
-function Players({ board, me, onStale }: { board: LeaderRow[] | null; me: Me; onStale: () => void }) {
+/** The board's number: ball since 2026-12-28 (correct answers from a plain board without the game). */
+const scoreOf = (r: LeaderRow) => r.ball ?? r.correct;
+const scoreText = (r: LeaderRow) => r.ball != null ? t("ballN", { n: money(r.ball) }) : t("correctN", { n: r.correct });
+
+function Players({ board, me, month, onStale }: { board: LeaderRow[] | null; me: Me; month: PlayersMonth | null; onStale: () => void }) {
   const [card, setCard] = useState<{ pos: number; name: string } | null>(null);
   const [photos, setPhotos] = useState<Record<string, string>>({});
   useEffect(() => {                                   // 🖼 photos come after the board, never block it
     if (board?.some((r) => r.pos != null)) api.boardAvatars().then((r) => setPhotos(r.items || {})).catch(() => {});
   }, [board]);
   if (board === null) return <div className="empty"><Spinner /></div>;
-  if (board.length === 0) return <div className="rt-panel"><div className="rt-empty"><span aria-hidden="true">👥</span><p>{t("lbEmpty")}</p></div><DuelCard /></div>;
+  if (board.length === 0) return <div className="rt-panel">{month && <MonthCard m={month} />}<div className="rt-empty"><span aria-hidden="true">👥</span><p>{t("lbEmpty")}</p></div><DuelCard /></div>;
 
   // Ties can put two people on one place: the podium takes the first three rows ranked 1–3.
   const top = board.filter((r) => r.rank <= 3).slice(0, 3);
   const rest = board.slice(top.length);
-  const around = t("correctN", { n: "\u0000" }).split("\u0000");     // "{n} to'g'ri" around the counting number
+  const byBall = board.some((r) => r.ball != null);
+  const around = t(byBall ? "ballN" : "correctN", { n: "\u0000" }).split("\u0000");     // "{n} ball" around the counting number
   const open = (r: LeaderRow) => (r.can_open && r.pos != null ? () => setCard({ pos: r.pos!, name: r.first_name }) : undefined);
 
   return (
     <div className="rt-panel" key="players">
+      {month && <MonthCard m={month} />}
       <p className="label rt-note">{t("lbNote")}</p>
       <section className="otm-podium rt-podium" aria-label={t("gOtmTop3")}>
         {[top[1], top[0], top[2]].map((r, i) => r && (
-          <PlayerStep key={i} r={r} place={[2, 1, 3][i]} onClick={open(r)} photo={r.pos != null ? photos[r.pos] : undefined} />
+          <PlayerStep key={i} r={r} place={[2, 1, 3][i]} onClick={open(r)} photo={r.pos != null ? photos[r.pos] : undefined} byBall={byBall} />
         ))}
       </section>
       {rest.length > 0 && (
@@ -202,7 +210,7 @@ function Players({ board, me, onStale }: { board: LeaderRow[] | null; me: Me; on
                   {r.uni && <span className="pl-uni ellipsis">🏛 {r.uni}</span>}
                 </span>
                 <span className="sc num">
-                  <span>{around[0]}<CountUp value={r.correct} delay={rowDelay(i)} ms={700} />{around[1]}</span>
+                  <span>{around[0]}<CountUp value={scoreOf(r)} delay={rowDelay(i)} ms={700} />{around[1]}</span>
                   {!!r.recent && <span className="rt-today" title={t("rtRecentHint", { n: r.recent })} aria-label={t("rtRecentHint", { n: r.recent })}
                     style={{ animationDelay: `${rowDelay(i) + 500}ms` }}>{t("rtRecent", { n: r.recent })}</span>}
                 </span>
@@ -232,7 +240,7 @@ function Players({ board, me, onStale }: { board: LeaderRow[] | null; me: Me; on
         </button>
       )}
       <DuelCard />
-      {card && <PlayerSheet pos={card.pos} name={card.name} onClose={() => setCard(null)} onStale={onStale} />}
+      {card && <PlayerSheet pos={card.pos} name={card.name} ball={byBall} onClose={() => setCard(null)} onStale={onStale} />}
     </div>
   );
 }
@@ -242,7 +250,7 @@ const STEP_AT: Record<number, number> = { 3: 0, 2: 140, 1: 280 };
 /** When a list row (4th place on) starts coming in: after the podium, 40 ms apart. */
 const rowDelay = (i: number) => 620 + Math.min(i, 12) * 40;
 
-function PlayerStep({ r, place, onClick, photo }: { r: LeaderRow; place: number; onClick?: () => void; photo?: string }) {
+function PlayerStep({ r, place, onClick, photo, byBall }: { r: LeaderRow; place: number; onClick?: () => void; photo?: string; byBall: boolean }) {
   const letter = initial(r.first_name);
   const at = STEP_AT[place] ?? 0;
   const body = (
@@ -266,13 +274,60 @@ function PlayerStep({ r, place, onClick, photo }: { r: LeaderRow; place: number;
           </span>
         : null}
       <span className="block" style={{ animationDelay: `${at}ms` }}>
-        <b className="num"><CountUp value={r.correct} delay={at + 260} /></b>
-        <span>{t("rtCorrect")}</span>
+        <b className="num"><CountUp value={scoreOf(r)} delay={at + 260} /></b>
+        <span>{t(byBall ? "gBall" : "rtCorrect")}</span>
       </span>
     </>
   );
   const cls = `otm-step p${place} pl ${r.is_me ? "me" : ""}`;
   return onClick ? <button className={cls} onClick={onClick}>{body}</button> : <div className={cls}>{body}</div>;
+}
+
+// ── 🎖 the month's race for the personal certificates + the weekly top 3 prize (owner, 2026-12-28) ──
+
+function MonthCard({ m }: { m: PlayersMonth }) {
+  const left = Math.max(0, Math.round((new Date(m.ends + "T23:59:59+05:00").getTime() - Date.now()) / 86_400_000));
+  const [a, b, c] = m.week_stars;
+  return (
+    <section className="otm-fight pl-month" aria-label={t("plMonthTitle")}>
+      <span className="cup" aria-hidden="true">🎖</span>
+      <h2>{t("plMonthTitle")}</h2>
+      <p>{t("plMonthText")}</p>
+      {m.top.length > 0 && (
+        <div className="otm-month">
+          <span className="label">{t("otmMonthLeaders")}</span>
+          <div className="row">
+            {m.top.map((p) => (
+              <span key={p.rank + p.first_name} className={`chip r${p.rank}`}>
+                <i aria-hidden="true">{MEDALS[p.rank - 1] ?? `${p.rank}.`}</i>
+                <b>{shownName(p.first_name)}</b>
+                {p.uni && <span className="pl-uni">{p.uni}</span>}
+                <span className="num">{money(p.ball)}</span>
+              </span>
+            ))}
+          </div>
+          <span className="left">{left === 0 ? t("otmMonthLastDay") : t("otmMonthLeft", { n: left })}</span>
+        </div>
+      )}
+      <div className="otm-cert">
+        <span className="seal" aria-hidden="true">🏅</span>
+        <div className="body">
+          <b className="title">{t("certTitle")}</b>
+          {m.cert
+            ? <span className={m.cert.top_gap === 0 ? "line ok" : "line"}>
+                {m.cert.top_gap === 0 ? t("certTopIn") : t("certTopGap", { n: money(m.cert.top_gap) })}
+              </span>
+            : !m.has_uni && (
+              <button className="line pl-pick" onClick={() => go({ name: "rating", tab: "otm", pick: true })}>
+                {t("plPickUni")} <Icon name="chevron" />
+              </button>
+            )}
+          {a != null && <span className="line">{t("plWeekPrize", { a, b, c })}</span>}
+          <small>{t("certWhen")}</small>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 // ── 🎓 my university's students ──

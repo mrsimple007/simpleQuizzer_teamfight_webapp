@@ -1298,6 +1298,11 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .otm-month .chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; background: var(--deep); font-size: 12.5px; }
 .otm-month .chip i { font-style: normal; }
 .otm-month .chip .num { color: var(--accent); font-weight: 800; }
+.pl-month { margin-bottom: 12px; }
+.pl-month .otm-month .chip .pl-uni { font-size: 11px; color: var(--text2); }
+.pl-month .pl-pick { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none;
+  color: var(--accent); font: inherit; font-weight: 700; text-align: left; cursor: pointer; }
+.pl-month .pl-pick svg { width: 14px; height: 14px; flex: none; }
 .otm-month .chip.r1 { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 60%, transparent); }
 .otm-month .left { flex-shrink: 0; font-size: 12px; color: var(--text2); font-weight: 700; white-space: nowrap; }
 
@@ -1744,3 +1749,20 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 @keyframes boot-glow { 50% { box-shadow: 0 12px 54px rgba(35, 144, 239, 0.6); } }
 .att-brand { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; color: rgba(255, 255, 255, 0.78); letter-spacing: 0.02em; }
 .att-brand img { width: 24px; height: 24px; border-radius: 7px; }
+
+/* 🧩 long quizzes in parts (2026-12-28) */
+.pl-parts { display: flex; gap: 6px; padding: 0 16px 6px; overflow-x: auto; scrollbar-width: none; }
+.pl-parts button { flex: 1 0 auto; min-width: 84px; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 6px 10px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--text2) 25%, transparent);
+  background: var(--deep); color: var(--text); font: inherit; cursor: pointer; }
+.pl-parts button b { font-size: 12.5px; font-weight: 800; }
+.pl-parts button span { font-size: 11px; color: var(--text2); }
+.pl-parts button.cur { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.pl-parts button.done b { color: var(--ok, #2fb36b); }
+.pl-partdone .pl-card { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 24px 18px; }
+.pl-partdone .emoji { font-size: 44px; line-height: 1; }
+.pl-partdone h2 { font-size: 19px; font-weight: 900; }
+.pl-partdone .score { font-size: 40px; font-weight: 900; color: var(--accent); }
+.pl-partdone .score i { font-style: normal; font-size: 22px; color: var(--text2); }
+.pl-partdone .next { font-weight: 700; }
+.pl-partdone small { margin-top: 4px; font-size: 12px; }

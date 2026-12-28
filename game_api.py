@@ -347,9 +347,9 @@ async def board_moves(rows: List[Dict]) -> Optional[Dict[int, Optional[int]]]:
     return {i: known.get(i) for i in ids}
 
 
-# "+N": right answers each player added in about the last 3 hours (owner, 2026-12-21: not "today",
-# which on Monday equals the week total). activity_days has days only, so the board's own numbers
-# are kept: a snapshot of {user_id: week's right answers} every 10 minutes, in memory (one
+# "+N": ball each player added in about the last 3 hours (owner, 2026-12-21: not "today", which on
+# Monday equals the week total; 2026-12-28: ball, as the board is ranked by ball). activity_days has
+# days only, so the board's own numbers are kept: a snapshot of {user_id: week's ball} every 10 minutes, in memory (one
 # process). The gain is measured against the oldest snapshot of the same week that is at most
 # about 3 hours old, once it is at least an hour old; after a restart chips come back in an hour.
 RECENT_WINDOW = 3 * 3600
@@ -359,11 +359,12 @@ _snaps: List[Tuple[float, str, Dict[int, int]]] = []
 
 
 def board_recent(rows: List[Dict], now: Optional[float] = None) -> Dict[int, int]:
-    """{user_id: right answers gained in the last ~3 hours} for rows on both boards; > 0 only."""
+    """{user_id: ball gained in the last ~3 hours} for rows on both boards; > 0 only."""
     now = time.time() if now is None else now
     today = prof.today_tashkent()
     week = (today - timedelta(days=today.weekday())).isoformat()
-    cur = {int(r["user_id"]): int(r.get("correct") or 0) for r in rows if r.get("user_id") is not None}
+    cur = {int(r["user_id"]): int(r.get("ball") if r.get("ball") is not None else r.get("correct") or 0)
+           for r in rows if r.get("user_id") is not None}
     while _snaps and (now - _snaps[0][0] > RECENT_WINDOW + SNAP_EVERY or _snaps[0][1] != week):
         _snaps.pop(0)
     if not _snaps or now - _snaps[-1][0] >= SNAP_EVERY:
@@ -458,14 +459,15 @@ def board_view(rows: List[Dict], prev: Optional[Dict[int, Optional[int]]] = None
     """What the app may see: rank, first name, score, level, frame, and whether a card opens.
     `pos` is the row's place in this list; the card route checks it against the name.
     With `prev` (board_moves): `move` = places gained since yesterday (negative: lost),
-    `new` = not on the board yesterday. With `recent` (board_recent): `recent` = right answers
-    added in the last ~3 hours, when above 0. With `unis` (board_unis): `uni` = the player's
+    `new` = not on the board yesterday. With `recent` (board_recent): `recent` = ball added in
+    the last ~3 hours, when above 0. `ball` = this week's ball (the board is ranked by it). With `unis` (board_unis): `uni` = the player's
     university short name, when picked. Never the user id."""
     out = []
     for pos, r in enumerate(rows):
         me = bool(r.get("is_me"))
         row = {"pos": pos, "rank": int(r["rank"]), "first_name": str(r.get("first_name") or "")[:32],
                "correct": int(r.get("correct") or 0), "answered": int(r.get("answered") or 0),
+               "ball": int(r.get("ball") or 0),
                "is_me": me, "level": game.level_of(int(r.get("xp") or 0))["level"],
                "frame": int(r.get("frame") or 0), "emoji": int(r.get("emoji") or 0),
                "place": int(r["rank"]) if 1 <= int(r["rank"]) <= 3 else 0,
@@ -724,6 +726,6 @@ def build_router(current_user: Callable) -> APIRouter:
         _guard()
         uid = user["id"]
         r = pick_row(await week_board(uid, prof.LEADERBOARD_SIZE), pos, name)
-        return await player_card(r, int(r.get("correct") or 0))
+        return await player_card(r, int(r.get("ball") if r.get("ball") is not None else r.get("correct") or 0))
 
     return router

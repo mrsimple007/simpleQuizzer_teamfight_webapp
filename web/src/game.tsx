@@ -86,7 +86,7 @@ export const BADGE_ICON: Record<string, string> = {
   duel_win: "⚔️", duel_win_10: "🥇", duel_win_50: "🏆", invite_3: "🤝", invite_10: "📣", invite_30: "🎺",
   ball_500: "🎓", ball_2000: "🏰", ball_10000: "🌠", kunlik_7: "🗓️", kunlik_30: "📆", kunlik_perfect: "💎",
   conqueror: "🗺️", win_streak_3: "🔥", flawless_duel: "✨", champion_week: "🥇", certificate: "📜",
-  kunlik_early: "⚡", author_50: "👥", comeback: "🔄",
+  kunlik_early: "⚡", author_50: "👥", comeback: "🔄", week_top3: "🏆",
 };
 
 export function badgeName(key: string): string {

@@ -641,3 +641,36 @@ def test_otm_page_top3_look(client, monkeypatch):
     want = [1 if int(x.get("ball") or 0) >= 100 else 0 for x in STUDENTS]
     assert [x["uni_place"] for x in s] == want and any(want)
     assert [x["place"] for x in s] == [0, 2, 0]
+
+
+# ── 👥 players tab: the month's top 3 students, my certificate gap, the weekly prize (2026-12-28) ──
+def test_players_month_card(client, monkeypatch):
+    cut = {"third_ball": 1200, "top_count": 3, "unis": [{"id": 2, "place": 1, "score": 9000}]}
+    _cert_rpc(monkeypatch, cut, 180)
+    base, seen = game_api._rpc, []
+
+    async def rpc(name, params):
+        if name == "otm_top_students":
+            seen.append(params)
+            return [{"rank": 1, "first_name": "Dilnoza Karimova", "ball": 2600, "is_me": False, "short": "TDTU"},
+                    {"rank": 2, "first_name": "Jasur", "ball": 2400, "is_me": False, "short": None},
+                    {"rank": 3, "first_name": "Ali", "ball": 0, "is_me": False, "short": "O'zMU"}]
+        return await base(name, params)
+    monkeypatch.setattr(game_api, "_rpc", rpc)
+    game2_api._mtop.update(at=0.0, month=None, rows=None)
+    m = asyncio.run(game2_api.players_month(42, date(2026, 12, 28)))
+    assert m["top"] == [{"rank": 1, "first_name": "Dilnoza Karimova", "ball": 2600, "uni": "TDTU"},
+                        {"rank": 2, "first_name": "Jasur", "ball": 2400, "uni": None}]    # 0 ball left out
+    assert m["ends"] == "2026-12-31" and m["has_uni"] is True and m["week_stars"] == [100, 60, 40]
+    assert m["cert"]["top_gap"] == 1021
+    assert seen == [{"p_user_id": 0, "p_period": "month", "p_limit": 3}]                # one read for everyone
+    asyncio.run(game2_api.players_month(7, date(2026, 12, 28)))
+    assert len(seen) == 1                                                               # cached
+
+    async def no_uni(uid):
+        return {}
+    monkeypatch.setattr(game_api, "_profile_row", no_uni)
+    m = asyncio.run(game2_api.players_month(42, date(2026, 12, 28)))
+    assert m["has_uni"] is False and m["cert"] is None and len(m["top"]) == 2
+    monkeypatch.setattr(game_api, "phase2", lambda: False)
+    assert asyncio.run(game2_api.players_month(42, date(2026, 12, 28))) is None

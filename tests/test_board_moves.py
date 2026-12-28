@@ -131,3 +131,16 @@ def test_players_university(monkeypatch):
     monkeypatch.setattr(lib, "_sb", lambda: (_ for _ in ()).throw(RuntimeError("down")))
     game_api._unis_of.update(at=0.0, vals={})
     assert asyncio.run(game_api.board_unis(ROWS)) == {}
+
+
+def test_recent_counts_ball_when_the_board_has_it():
+    """2026-12-28: the board is ranked by ball, so "+N" is ball too (correct answers stay a fallback)."""
+    game_api._snaps.clear()
+    t0 = 1_800_000_000.0
+    rows = [{"user_id": 1, "ball": 100, "correct": 50}, {"user_id": 2, "ball": 40, "correct": 90}]
+    assert game_api.board_recent(rows, now=t0) == {}
+    later = [{"user_id": 1, "ball": 130, "correct": 51}, {"user_id": 2, "ball": 40, "correct": 120}]
+    assert game_api.board_recent(later, now=t0 + 3700) == {1: 30}                  # 2 answered, but no new ball
+    view = game_api.board_view([{"rank": 1, "first_name": "A", "correct": 51, "ball": 130, "user_id": 1}])
+    assert view[0]["ball"] == 130 and "user_id" not in view[0]
+    game_api._snaps.clear()

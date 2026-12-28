@@ -100,7 +100,7 @@ def test_badges():
     assert game.earned_bits({}) == 0
     assert game.earned_bits({"counters": {"finished": "x"}}) == 0     # junk never crashes
     stars = game.bit_stars()
-    assert stars[0] == 20 and stars[9] == 500 and len(stars) == 40
+    assert stars[0] == 20 and stars[9] == 500 and len(stars) == 41
     assert len(game.badges_view(1)) == len(game.BADGES) and game.badges_view(1)[0]["earned"]
 
 
@@ -128,9 +128,18 @@ def test_badges_second_set():
     assert game.earned_bits(low) == 0
     view = {b["key"]: b for b in game.badges_view(0)}
     assert view["comeback"]["secret"] is True and "secret" not in view["conqueror"]
-    assert [(b.bit, b.key) for b in game.BADGES[32:]] == [
+    assert [(b.bit, b.key) for b in game.BADGES[32:40]] == [
         (32, "conqueror"), (33, "win_streak_3"), (34, "flawless_duel"), (35, "champion_week"),
         (36, "certificate"), (37, "kunlik_early"), (38, "author_50"), (39, "comeback")]
+
+
+def test_week_top3_badge():
+    """2026-12-28: a week in the players board's top 3 (game_badge_stats.week_top3), 150 ⭐ once."""
+    b = game.BADGES[-1]
+    assert (b.bit, b.key, b.group, b.stars) == (40, "week_top3", "otm", 150)
+    assert game.earned_bits({"stats": {"week_top3": 1}}) == 1 << 40
+    assert game.earned_bits({"stats": {"week_top3": 0}}) == 0
+    assert game.bit_stars()[40] == 150
 
 
 def test_author_reach_only_for_authors_and_cached(monkeypatch):

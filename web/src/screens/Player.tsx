@@ -9,6 +9,23 @@ import { sameSet } from "./Library";
 
 type Props = { quizId?: string; review?: boolean };
 
+/** 🧩 Long quizzes are played in parts (owner, 2026-12-28): from PART_FROM questions, even parts of
+ *  about PART_SIZE (50 → 17 / 17 / 16). Each answer is saved as before, so leaving between parts
+ *  loses nothing; the end of the quiz is one result as before. [start, end) per part. */
+export const PART_FROM = 31;
+export const PART_SIZE = 20;
+export function partRanges(n: number): [number, number][] {
+  if (n < PART_FROM) return [[0, n]];
+  const k = Math.ceil(n / PART_SIZE), base = Math.floor(n / k), extra = n % k;
+  const out: [number, number][] = [];
+  for (let i = 0, s = 0; i < k; i++) {
+    const len = base + (i < extra ? 1 : 0);
+    out.push([s, s + len]);
+    s += len;
+  }
+  return out;
+}
+
 export default function Player({ quizId, review = false }: Props) {
   const [title, setTitle] = useState("");
   const [qs, setQs] = useState<Question[] | null>(null);
@@ -16,6 +33,7 @@ export default function Player({ quizId, review = false }: Props) {
   const [picked, setPicked] = useState<number[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [partDone, setPartDone] = useState<number | null>(null);     // the part whose result is shown
   const started = useRef(Date.now());
   const finished = useRef(false);
   const timeKey = review ? "" : quizId || "";
@@ -80,6 +98,19 @@ export default function Player({ quizId, review = false }: Props) {
   const answered = !!q.answer;
   const isLast = pos === qs.length - 1;
   const doneCount = qs.filter((x) => x.answer).length;
+  const parts = review ? [[0, qs.length] as [number, number]] : partRanges(qs.length);
+  const multi = parts.length > 1;
+  const partIdx = Math.max(0, parts.findIndex(([a, b]) => pos >= a && pos < b));
+  const [ps, pe] = parts[partIdx];
+  const isPartEnd = multi && pos === pe - 1 && !isLast;
+  const partQs = qs.slice(ps, pe);
+  /** First unanswered question of a part, else its first one. */
+  const entry = (i: number) => {
+    const [a, b] = parts[i];
+    const k = qs.slice(a, b).findIndex((x) => !x.answer);
+    return a + (k === -1 ? 0 : k);
+  };
+  const openPart = (i: number) => { setPartDone(null); setPos(entry(i)); };
 
   const submit = async (choice: number[]) => {
     if (answered || busy || !choice.length) return;
@@ -151,8 +182,9 @@ export default function Player({ quizId, review = false }: Props) {
 
   const verdict = answered ? sameSet(q.answer, q.correct) : null;
 
-  const okCount = qs.filter((x) => x.answer && sameSet(x.answer, x.correct)).length;
-  const badCount = qs.filter((x) => x.answer && !sameSet(x.answer, x.correct)).length;
+  const okCount = partQs.filter((x) => x.answer && sameSet(x.answer, x.correct)).length;
+  const badCount = partQs.filter((x) => x.answer && !sameSet(x.answer, x.correct)).length;
+  const partAnswered = partQs.filter((x) => x.answer).length;
 
   return (
     <div className="screen player">
@@ -167,14 +199,30 @@ export default function Player({ quizId, review = false }: Props) {
           : <span style={{ width: 44 }} />}
       </header>
 
+      {multi && (
+        <nav className="pl-parts" aria-label={t("qpParts")}>
+          {parts.map(([a, b], i) => {
+            const done = qs.slice(a, b).filter((x) => x.answer).length;
+            return (
+              <button key={i} className={`${i === partIdx ? "cur" : ""} ${done === b - a ? "done" : ""}`}
+                aria-current={i === partIdx ? "step" : undefined} onClick={() => openPart(i)}>
+                <b>{done === b - a ? "✓ " : ""}{t("qpPart", { n: i + 1 })}</b>
+                <span className="num">{done}/{b - a}</span>
+              </button>
+            );
+          })}
+        </nav>
+      )}
+
       <div className="pl-progress">
-        <div className="bar"><i style={{ width: (doneCount / qs.length) * 100 + "%" }} /></div>
+        <div className="bar"><i style={{ width: (partAnswered / partQs.length) * 100 + "%" }} /></div>
         <span className="pl-score ok num" aria-label={t("correctV")}>✓ {okCount}</span>
         <span className="pl-score bad num" aria-label={t("wrongShort")}>✗ {badCount}</span>
       </div>
 
       <nav ref={stripRef} className="pl-strip" aria-label="Savollar">
         {qs.map((x, i) => {
+          if (i < ps || i >= pe) return null;                 // only this part's chips
           const cls = i === pos ? "cur" : !x.answer ? "" : sameSet(x.answer, x.correct) ? "ok" : "bad";
           return (
             <button key={i} className={`chip ${cls}`} aria-current={i === pos ? "step" : undefined} aria-label={t("question", { n: i + 1 })} onClick={() => setPos(i)}>
@@ -184,6 +232,11 @@ export default function Player({ quizId, review = false }: Props) {
         })}
       </nav>
 
+      {partDone !== null ? (
+        <PartResult n={partDone + 1} of={parts.length} ok={okCount} bad={badCount} total={partQs.length}
+          nextSize={parts[partDone + 1] ? parts[partDone + 1][1] - parts[partDone + 1][0] : 0}
+          busy={busy} onNext={() => openPart(partDone + 1)} onFinish={finish} />
+      ) : (<>
       <main className="screen-body" style={{ paddingTop: 12 }}>
         <section className="pl-card" key={pos}>
           <span className="pl-badge">
@@ -235,13 +288,47 @@ export default function Player({ quizId, review = false }: Props) {
           <>
             {!isLast && <button className="btn btn-secondary btn-lg" onClick={finish} disabled={busy}>{t("finish")}</button>}
             <button className="btn btn-primary btn-lg" style={{ flex: 1 }} disabled={busy}
-              onClick={() => (isLast ? finish() : setPos(pos + 1))}>
-              {isLast ? <>🏁 {t("finish")}</> : <>{t("nextQuestion")}<Icon name="chevron" size={18} /></>}
+              onClick={() => (isLast ? finish() : isPartEnd ? (haptic.ok(), setPartDone(partIdx)) : setPos(pos + 1))}>
+              {isLast ? <>🏁 {t("finish")}</>
+                : isPartEnd ? <>🧩 {t("qpResult")}</>
+                : <>{t("nextQuestion")}<Icon name="chevron" size={18} /></>}
             </button>
           </>
         )}
       </footer>
+      </>)}
     </div>
+  );
+}
+
+/** Between two parts: this part's score, then on to the next one (or the quiz's result). */
+function PartResult({ n, of, ok, bad, total, nextSize, busy, onNext, onFinish }: {
+  n: number; of: number; ok: number; bad: number; total: number; nextSize: number; busy: boolean;
+  onNext: () => void; onFinish: () => void;
+}) {
+  const skipped = total - ok - bad;
+  const pct = total ? Math.round((ok / total) * 100) : 0;
+  return (
+    <>
+      <main className="screen-body pl-partdone" style={{ paddingTop: 16 }}>
+        <section className="pl-card">
+          <span className="emoji" aria-hidden="true">{pct >= 80 ? "🏆" : pct >= 50 ? "💪" : "📚"}</span>
+          <h2>{t("qpDone", { n, m: of })}</h2>
+          <b className="score num">{ok}<i>/{total}</i></b>
+          <span className="dim">{t("qpScore", { ok, bad, skip: skipped })}</span>
+          {nextSize > 0 && <span className="next">{t("qpNextN", { n: n + 1, k: nextSize })}</span>}
+          <small className="dim">{t("qpSaved")}</small>
+        </section>
+      </main>
+      <footer className="screen-foot pl-foot">
+        <button className="btn btn-secondary btn-lg" onClick={onFinish} disabled={busy}>{t("finish")}</button>
+        {nextSize > 0 && (
+          <button className="btn btn-primary btn-lg" style={{ flex: 1 }} onClick={onNext} disabled={busy}>
+            {t("qpNext")}<Icon name="chevron" size={18} />
+          </button>
+        )}
+      </footer>
+    </>
   );
 }
 

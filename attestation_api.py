@@ -37,6 +37,19 @@ SUBJECTS: Dict[str, tuple] = {   # key -> (uz, ru, en), same order as the bot's 
     "info": ("Informatika", "Информатика", "Computer science"),
     "prim": ("Boshlang'ich ta'lim", "Начальное образование", "Primary education"),
     "huquq": ("Huquq / Tarbiya", "Право / Воспитание", "Law / Upbringing"),
+    "jt": ("Jismoniy tarbiya", "Физическая культура", "Physical education"),
+    "mus": ("Musiqa madaniyati", "Музыкальная культура", "Music"),
+    "art": ("Tasviriy san'at", "ИЗО и черчение", "Fine arts & drawing"),
+    "tex": ("Texnologiya", "Технология", "Technology"),
+    "iqt": ("Iqtisod asoslari", "Основы экономики", "Economics basics"),
+    "chqbt": ("CHQBT (chaqiruvgacha)", "Допризывная подготовка", "Pre-conscription"),
+    "davlat": ("O'zbek tili (davlat)", "Узбекский (гос. язык)", "Uzbek (state language)"),
+    "ruschet": ("Rus tili (chet tili)", "Русский как иностранный", "Russian (foreign lang.)"),
+    "nem": ("Nemis tili", "Немецкий язык", "German"),
+    "fra": ("Fransuz tili", "Французский язык", "French"),
+    "psix": ("Maktab psixologi", "Школьный психолог", "School psychologist"),
+    "defekt": ("Defektolog / logoped", "Дефектолог / логопед", "Special ed / speech"),
+    "mtt": ("Tarbiyachi (MTT)", "Воспитатель (ДОУ)", "Preschool teacher"),
 }
 CATEGORIES = ("oliy", "birinchi", "ikkinchi", "mutaxassis")
 SECTIONS = {"mock": (50, 70), "subject": (20, 60), "standard": (10, 60), "pedagogy": (10, 90)}

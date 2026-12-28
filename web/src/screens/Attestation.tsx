@@ -23,6 +23,8 @@ const SEC_ICON: Record<AttSection, string> = { mock: "🎓", subject: "📘", st
 const SUBJECT_ICON: Record<string, string> = {
   math: "📐", ona: "📖", eng: "🇬🇧", rus: "🔤", hist: "🏛", bio: "🧬", chem: "⚗️", phys: "🔭",
   geo: "🌍", info: "💻", prim: "✏️", huquq: "⚖️",
+  jt: "⚽", mus: "🎵", art: "🎨", tex: "🛠", iqt: "💰", chqbt: "🎖", davlat: "🇺🇿", ruschet: "🗣",
+  nem: "🇩🇪", fra: "🇫🇷", psix: "🧠", defekt: "🧩", mtt: "🧸",
 };
 
 export const catName = (c: AttCategory) => t(`attCat_${c}` as TKey);

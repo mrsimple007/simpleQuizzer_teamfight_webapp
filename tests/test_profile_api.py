@@ -79,3 +79,49 @@ def test_card_shows_right_answers_only():
     c = p.card_of(multi, 3)
     assert c == {"idx": 3, "question": "Primes?", "answers": ["2", "5"], "explanation": "4 = 2·2",
                  "has_image": False}
+
+
+def test_profile_shows_the_invite_card(monkeypatch):
+    """🎁 /profile carries the invite link's start argument and the friends counts (bot src/referral.py)."""
+    from types import SimpleNamespace
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    import game_api
+    import library_api as lib
+
+    async def settled(uid):
+        return None
+
+    async def run(fn):
+        return SimpleNamespace(data=[{"balance": 500000}])
+
+    async def rpc(name, params):
+        if name == "referral_stats":
+            assert params == {"p_user_id": 42}
+            return {"joined": 5, "rewarded": 2}
+        return [{"attempts": 1, "answered": 10, "correct": 7, "created": 3}]
+
+    async def no_days(uid, today):
+        return []
+
+    async def no_frozen(uid):
+        return set()
+    monkeypatch.setattr(lib, "_settled_user", settled)
+    monkeypatch.setattr(lib, "_run", run)
+    monkeypatch.setattr(lib, "_sb", lambda: None)
+    monkeypatch.setattr(p, "_rpc", rpc)
+    monkeypatch.setattr(p, "_activity_days", no_days)
+    monkeypatch.setattr(game_api, "frozen_days", no_frozen)
+    app = FastAPI()
+    app.include_router(p.build_router(lambda: {"id": 42}))
+    r = TestClient(app).get("/api/profile").json()
+    assert r["invite"] == {"start": "ref_42", "joined": 5, "rewarded": 2, "max": 200, "reward_uzs": 4000}
+    assert r["balance_uzs"] == 5000 and r["totals"]["created"] == 3
+
+    async def broken(name, params):
+        if name == "referral_stats":
+            raise RuntimeError("no function yet")
+        return [{}]
+    monkeypatch.setattr(p, "_rpc", broken)
+    r = TestClient(app).get("/api/profile").json()
+    assert r["invite"]["joined"] == 0 and r["invite"]["start"] == "ref_42"     # still shown before the migration

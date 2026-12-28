@@ -125,6 +125,8 @@ export default function Profile({ me }: { me: Me }) {
         </section>
       )}
 
+      {p?.invite && <InviteCard inv={p.invite} />}
+
       {g && (
         <section style={{ display: "flex", flexDirection: "column", gap: 12 }} id="badges">
           <div className="section-title">
@@ -178,5 +180,30 @@ export default function Profile({ me }: { me: Me }) {
         <span className="muted"><Icon name="send" /></span>
       </button>
     </div>
+  );
+}
+
+
+/** 🎁 Invite a friend: the bot pays both a free quiz when the friend makes their first quiz. */
+function InviteCard({ inv }: { inv: NonNullable<P["invite"]> }) {
+  const link = `https://t.me/${BOT_USERNAME}?start=${inv.start}`;
+  const share = (teachers: boolean) => openTelegram(
+    `https://t.me/share/url?url=${encodeURIComponent(teachers ? link + "_att" : link)}&text=${encodeURIComponent(t(teachers ? "invPitchAtt" : "invPitch"))}`);
+  return (
+    <section className="card pad inv-card" aria-label={t("invTitle")}>
+      <div className="inv-top">
+        <span className="inv-e" aria-hidden="true">🎁</span>
+        <span style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          <b>{t("invTitle")}</b>
+          <span className="dim">{t("invText", { n: money(inv.reward_uzs) })}</span>
+        </span>
+      </div>
+      <div className="inv-stats">
+        <span><b className="num">{inv.joined}</b> {t("invJoined")}</span>
+        <span><b className="num">{inv.rewarded}</b> / {inv.max} {t("invRewarded")}</span>
+      </div>
+      <button className="btn btn-primary press" onClick={() => share(false)}>📤 {t("invSend")}</button>
+      <button className="btn btn-secondary press" onClick={() => share(true)}>🎓 {t("invSendAtt")}</button>
+    </section>
   );
 }

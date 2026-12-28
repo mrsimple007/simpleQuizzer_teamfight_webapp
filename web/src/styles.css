@@ -1766,3 +1766,9 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .pl-partdone .score i { font-style: normal; font-size: 22px; color: var(--text2); }
 .pl-partdone .next { font-weight: 700; }
 .pl-partdone small { margin-top: 4px; font-size: 12px; }
+
+/* 🎁 invite a friend (Profile) */
+.inv-card { display: flex; flex-direction: column; gap: 12px; }
+.inv-card .inv-top { display: flex; align-items: center; gap: 12px; }
+.inv-card .inv-e { font-size: 30px; line-height: 1; }
+.inv-card .inv-stats { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--text2); }

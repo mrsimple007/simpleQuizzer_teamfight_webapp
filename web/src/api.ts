@@ -128,6 +128,8 @@ export type GiftResult = { claimed: boolean; step: number; stars_added: number; 
 export type Profile = {
   balance_uzs: number; premium: PremiumState; streak: Streak;
   totals: { attempts: number; answered: number; correct: number; accuracy: number | null; created: number };
+  // 🎁 invite a friend: both get a free quiz when the friend makes their first one (bot src/referral.py)
+  invite?: { start: string; joined: number; rewarded: number; max: number; reward_uzs: number };
 };
 export type LeaderRow = {
   rank: number; first_name: string; correct: number; answered: number; is_me: boolean;

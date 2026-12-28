@@ -15,6 +15,8 @@ from fastapi import APIRouter, Depends, HTTPException
 import library_api as lib
 
 logger = logging.getLogger(__name__)
+REFERRAL_REWARD_UZS = 4000      # = the bot's src/referral.py REWARD_UZS (one quiz of any size)
+REFERRAL_MAX = 200
 
 TASHKENT = timezone(timedelta(hours=5))      # no DST in Uzbekistan
 STREAK_LOOKBACK_DAYS = 400
@@ -149,6 +151,17 @@ def build_router(current_user: Callable) -> APIRouter:
         import game, game_api
         return {"plans": plans(), **_premium(row), "week": game.WEEK_PLAN if game_api.phase2() else None}
 
+    async def _invite(uid: int) -> Dict:
+        """🎁 Invite a friend (bot src/referral.py): both get a free quiz on the friend's first quiz.
+        The link's start argument, friends who joined, friends paid for. Zeros if it can't be read."""
+        st: Dict = {}
+        try:
+            st = await _rpc("referral_stats", {"p_user_id": uid}) or {}
+        except Exception as e:
+            logger.warning(f"[PROFILE] referral stats unavailable: {type(e).__name__}")
+        return {"start": f"ref_{int(uid)}", "joined": int(st.get("joined") or 0),
+                "rewarded": int(st.get("rewarded") or 0), "max": REFERRAL_MAX, "reward_uzs": REFERRAL_REWARD_UZS}
+
     @router.get("/profile")
     async def profile(user: Dict = Depends(current_user)):
         uid = user["id"]
@@ -164,6 +177,7 @@ def build_router(current_user: Callable) -> APIRouter:
             t = {}
         answered, correct = int(t.get("answered") or 0), int(t.get("correct") or 0)
         return {
+            "invite": await _invite(uid),
             "balance_uzs": int((row.get("balance") or 0) // 100),
             "premium": _premium(row),
             "streak": streak,

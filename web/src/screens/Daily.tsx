@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError, type Daily as Data, type DailyPast, type DailyRival } from "../api";
 import { t } from "../i18n";
 import { go } from "../router";
-import { BOT_USERNAME, confirmDialog, haptic, openTelegram } from "../tg";
+import { BOT_USERNAME, confirmDialog, haptic, openTelegram, shareKunlikCard } from "../tg";
 import { Icon, Spinner, toast } from "../ui";
 import { BallMeter, reloadGame, useGame } from "../game";
 import { OtmInvite } from "./Otm";
@@ -210,11 +210,13 @@ export default function Daily() {
 
 // ── ⚔️ Kunlik 10 duel: the same 10 questions for everyone, so any finished player is a rival ──
 
-/** Telegram's share sheet with "beat my score on today's 10" (t.me/<bot>?start=kd_<me>). */
+/** The bot's challenge card into a chat the player picks (inline kd_<right>_<total>); older
+ *  clients: Telegram's share sheet with the t.me/<bot>?start=kd_<me> link. Every tap is counted. */
 async function challenge(right: number, total: number) {
   haptic.select();
   try {
     const { start } = await api.dailyChallenge();
+    if (shareKunlikCard(right, total)) return;
     const link = `https://t.me/${BOT_USERNAME}?start=${start}`;
     openTelegram(`https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(t("kdShare", { right, total }))}`);
   } catch (e) {

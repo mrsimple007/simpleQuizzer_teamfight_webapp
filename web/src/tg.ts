@@ -114,6 +114,20 @@ export function guardPlaying(on: boolean): void {
 
 export const BOT_USERNAME = "Simplequizzer_bot";
 
+/** ⚔️ Kunlik 10 challenge: the chat picker opens and the bot's card (score, "bugun 24:00 gacha",
+ *  a ⚔️ Qabul qilish button) goes into the chosen chat. False: older client, use the share link. */
+export function shareKunlikCard(right: number, total: number): boolean {
+  if (tg?.switchInlineQuery && tg.isVersionAtLeast?.("6.7")) {
+    try {
+      tg.switchInlineQuery(`kd_${right}_${total}`, ["users", "groups", "channels"]);
+      return true;
+    } catch {
+      /* fall back to the link */
+    }
+  }
+  return false;
+}
+
 /** 📤 Share a quiz in one step: Telegram's chat picker opens and the bot's quiz card (the same
  *  as the bot's "Chatni tanlash" button) goes into the chosen chat. Older clients: share link. */
 export function shareQuiz(quizId: string, title: string): void {

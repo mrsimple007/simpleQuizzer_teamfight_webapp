@@ -85,3 +85,10 @@ def test_uni_prompt_shown_counted_once_a_day(bumps):
     c = client(42)
     c.post("/api/game/seen", json={"what": "uni_prompt"}); c.post("/api/game/seen", json={"what": "uni_prompt"})
     assert bumps == [("game_event_bump", {"p_kind": "uni_prompt_shown", "p_n": 1})]
+
+
+def test_first_day_steps_counted_once_a_day(bumps):
+    c = client(42)
+    for what in ("first_visit", "first_ball", "first_ball_go", "first_visit"):
+        assert c.post("/api/game/seen", json={"what": what}).status_code == 200
+    assert [p["p_kind"] for _, p in bumps] == ["first_visit_go", "first_ball_shown", "first_ball_go"]

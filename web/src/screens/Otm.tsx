@@ -385,8 +385,10 @@ export function UniPicker({ current, onClose, onSaved, suggest, suggestReq, intr
       haptic.ok();
       toast(r.invite_bonus ? t("inviteBonus", { name: u.short || u.name, n: r.invite_bonus })
         : t("gOtmSaved", { name: u.short || u.name }), "ok");
-      if (current === null && g?.phase2 && !(g.ball_today || 0)) setFirstBall({ id: u.id, name: u.short || u.name });
-      else onSaved(u.id);
+      if (current === null && g?.phase2 && !(g.ball_today || 0)) {
+        setFirstBall({ id: u.id, name: u.short || u.name });
+        api.seen("first_ball").catch(() => {});
+      } else onSaved(u.id);
     } catch (e) {
       const s = (e as ApiError).status;
       toast(s === 409 ? t("gOtmTooSoon") : s === 0 ? t("offline") : t("loadError"), "bad");
@@ -404,7 +406,7 @@ export function UniPicker({ current, onClose, onSaved, suggest, suggestReq, intr
           <p className="otm-first-icon" aria-hidden="true">🎉</p>
           <h2>{t("firstBallT", { name: firstBall.name })}</h2>
           <p className="muted">{t("firstBallB")}</p>
-          <button className="btn btn-primary btn-lg btn-block" onClick={() => { haptic.select(); done(); go({ name: "daily" }); }}>
+          <button className="btn btn-primary btn-lg btn-block" onClick={() => { haptic.select(); api.seen("first_ball_go").catch(() => {}); done(); go({ name: "daily" }); }}>
             ⚔️ {t("firstBallGo")}
           </button>
           <button className="btn btn-secondary btn-block" onClick={done}>{t("later")}</button>

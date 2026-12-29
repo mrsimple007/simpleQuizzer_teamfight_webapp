@@ -78,7 +78,7 @@ export default function App() {
         setLang(m.language);
         // 🧭 first visit: Kunlik 10, not the library (51% of new users answered nothing on day one;
         // 5% of them came back next day, 45% of those who started Kunlik 10). Back goes to the library.
-        if (plain && m.first_visit) go({ name: "daily" }, true);
+        if (plain && m.first_visit) { go({ name: "daily" }, true); api.seen("first_visit").catch(() => {}); }
         setMe(m);
       })
       .catch((e: ApiError) => setFatal(e.status === 401 ? t("openFromBot") : e.status === 0 ? t("offline") : t("loadError")));

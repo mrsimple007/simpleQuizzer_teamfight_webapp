@@ -71,10 +71,14 @@ export default function App() {
     const code = tg?.initDataUnsafe?.user?.language_code || navigator.language || "uz";
     setLang((code.startsWith("ru") ? "ru" : code.startsWith("en") ? "en" : "uz") as Lang);
     const start = routeFromStartParam();
+    const plain = !start && !location.hash.startsWith("#/");     // opened with no screen asked for
     if (start && !location.hash.startsWith("#/")) go(start, true);
     api.me()
       .then((m) => {
         setLang(m.language);
+        // 🧭 first visit: Kunlik 10, not the library (51% of new users answered nothing on day one;
+        // 5% of them came back next day, 45% of those who started Kunlik 10). Back goes to the library.
+        if (plain && m.first_visit) go({ name: "daily" }, true);
         setMe(m);
       })
       .catch((e: ApiError) => setFatal(e.status === 401 ? t("openFromBot") : e.status === 0 ? t("offline") : t("loadError")));

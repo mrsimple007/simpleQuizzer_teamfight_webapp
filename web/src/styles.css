@@ -1280,6 +1280,10 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 }
 
 /* 🏛 the app asks for the university by itself (UniPrompt) */
+/* 🎉 after the first university pick: one step into Kunlik 10 */
+.otm-first { display: flex; flex-direction: column; gap: 10px; text-align: center; }
+.otm-first .otm-first-icon { font-size: 44px; line-height: 1; margin: 4px 0 0; }
+.otm-first p.muted { margin: 0 0 6px; font-size: 15px; line-height: 1.45; text-wrap: pretty; }
 .otm-picker .otm-picker-why { margin: -4px 0 10px; text-align: center; color: var(--text2); font-size: 14.5px; line-height: 1.45; text-wrap: pretty; }
 .otm-picker > .btn-secondary { width: 100%; margin-top: 8px; }
 

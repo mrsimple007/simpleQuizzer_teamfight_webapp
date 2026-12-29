@@ -1,6 +1,7 @@
 import { tg } from "./tg";
 
-export type Me = { id: number; first_name: string; language: "uz" | "ru" | "en"; balance_uzs: number; is_premium: boolean; registered: boolean };
+export type Me = { id: number; first_name: string; language: "uz" | "ru" | "en"; balance_uzs: number; is_premium: boolean; registered: boolean;
+  first_visit?: boolean };   // 🧭 never played Kunlik 10 and no app day before today: open Kunlik 10 first
 
 export type LibraryTest = {
   quiz_id: string; title: string; total: number; created_at: string; is_owner: boolean;

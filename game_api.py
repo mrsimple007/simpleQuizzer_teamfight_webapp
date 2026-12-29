@@ -172,6 +172,33 @@ def seen_once(user_id: int, kind: str) -> bool:
     return True
 
 
+_not_first: Dict[int, bool] = {}       # users known not to be on their first visit (never changes back)
+
+
+async def first_visit(user_id: int) -> bool:
+    """🧭 First visit (owner, 2026-12-29): never played "Kunlik 10" and no mini app day before
+    today. 51% of new users answered nothing on their first day and 5% of them came back; of
+    those who started Kunlik 10, 45%. The app opens Kunlik 10 instead of the library for them.
+    Never raises (False). Two small reads, then cached for good once False."""
+    if not phase2() or _not_first.get(user_id):
+        return False
+    try:
+        played = await lib._run(lambda: lib._sb().table("daily_answers_simplequiz").select("user_id")
+                                .eq("user_id", user_id).limit(1).execute())
+        before = played.data or (await lib._run(lambda: lib._sb().table("app_days_simplequiz").select("day")
+                                 .eq("user_id", user_id).lt("day", prof.today_tashkent().isoformat())
+                                 .limit(1).execute())).data
+    except Exception as e:
+        logger.warning(f"[GAME] first_visit failed: {type(e).__name__}")
+        return False
+    if before:
+        if len(_not_first) > 50000:
+            _not_first.clear()
+        _not_first[user_id] = True
+        return False
+    return True
+
+
 def app_opened(user_id: int) -> None:
     """Counted from /api/me, at most every APP_OPEN_EVERY seconds per user."""
     if not enabled():

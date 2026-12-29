@@ -495,13 +495,16 @@ def build_router(current_user: Callable) -> APIRouter:
                        .eq("user_id", str(user["id"])).limit(1).execute())
         row = r.data[0] if r.data else {}
         lang = row.get("language") or user["language_code"][:2] or "uz"
+        first = False
         if row:
             import game_api
             game_api.app_opened(user["id"])
+            first = await game_api.first_visit(user["id"])
         return {"id": user["id"], "first_name": user["first_name"] or str(row.get("first_name") or "")[:64],
                 "language": lang if lang in ("uz", "ru", "en") else "uz",
                 "balance_uzs": int((row.get("balance") or 0) // 100),
-                "is_premium": bool(row.get("is_premium")), "registered": bool(row)}
+                "is_premium": bool(row.get("is_premium")), "registered": bool(row),
+                "first_visit": first}
 
     @router.get("/library")
     async def library(user: Dict = Depends(current_user)):

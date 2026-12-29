@@ -355,6 +355,10 @@ export function UniPicker({ current, onClose, onSaved, suggest, suggestReq, intr
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);       // "my university isn't in the list" form
+  const g = useGame();
+  // 🎉 the first pick, nothing earned today: one step into Kunlik 10 (45% of those who picked a
+  // university on day one and answered nothing never came back; owner, 2026-12-29)
+  const [firstBall, setFirstBall] = useState<{ id: number; name: string } | null>(null);
 
   useEffect(() => {
     api.universities(suggest).then((r) => setItems(r.items)).catch(() => { toast(t("loadError"), "bad"); onClose(); });
@@ -381,7 +385,8 @@ export function UniPicker({ current, onClose, onSaved, suggest, suggestReq, intr
       haptic.ok();
       toast(r.invite_bonus ? t("inviteBonus", { name: u.short || u.name, n: r.invite_bonus })
         : t("gOtmSaved", { name: u.short || u.name }), "ok");
-      onSaved(u.id);
+      if (current === null && g?.phase2 && !(g.ball_today || 0)) setFirstBall({ id: u.id, name: u.short || u.name });
+      else onSaved(u.id);
     } catch (e) {
       const s = (e as ApiError).status;
       toast(s === 409 ? t("gOtmTooSoon") : s === 0 ? t("offline") : t("loadError"), "bad");
@@ -389,6 +394,24 @@ export function UniPicker({ current, onClose, onSaved, suggest, suggestReq, intr
       setBusy(false);
     }
   };
+
+  if (firstBall) {
+    const done = () => onSaved(firstBall.id);
+    return (
+      <div className="sheet-wrap" role="dialog" aria-modal="true" aria-label={t("firstBallT", { name: firstBall.name })} onClick={done}>
+        <div className="sheet otm-first" onClick={(e) => e.stopPropagation()}>
+          <span className="grab" aria-hidden="true" />
+          <p className="otm-first-icon" aria-hidden="true">🎉</p>
+          <h2>{t("firstBallT", { name: firstBall.name })}</h2>
+          <p className="muted">{t("firstBallB")}</p>
+          <button className="btn btn-primary btn-lg btn-block" onClick={() => { haptic.select(); done(); go({ name: "daily" }); }}>
+            ⚔️ {t("firstBallGo")}
+          </button>
+          <button className="btn btn-secondary btn-block" onClick={done}>{t("later")}</button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="sheet-wrap" role="dialog" aria-modal="true" aria-label={t("gOtmPick")} onClick={onClose}>

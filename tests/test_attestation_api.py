@@ -70,8 +70,8 @@ def client(monkeypatch):
 def test_overview(client):
     r = client.get("/api/att").json()
     assert [s["key"] for s in r["subjects"]][:2] == ["math", "ona"]
-    keys = [s["key"] for s in r["subjects"]]               # 25 subjects, same keys as the bot (2026-12-28)
-    assert len(keys) == 25 and {"jt", "mus", "art", "mtt", "psix"} <= set(keys)
+    keys = [s["key"] for s in r["subjects"]]               # 31 subjects, same keys as the bot (2026-12-28)
+    assert len(keys) == 31 and {"jt", "mus", "art", "mtt", "psix", "mttdir", "mttmus"} <= set(keys)
     mock = next(s for s in r["sections"] if s["key"] == "mock")
     assert mock["n"] == 50 and mock["points"] == 100 and sum(p["n"] for p in mock["parts"]) == 50
     assert r["free_first"] is True and r["profile"] == {"subject": "hist", "category": "birinchi"}

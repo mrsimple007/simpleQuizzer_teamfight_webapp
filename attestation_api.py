@@ -50,6 +50,12 @@ SUBJECTS: Dict[str, tuple] = {   # key -> (uz, ru, en), same order as the bot's 
     "psix": ("Maktab psixologi", "Школьный психолог", "School psychologist"),
     "defekt": ("Defektolog / logoped", "Дефектолог / логопед", "Special ed / speech"),
     "mtt": ("Tarbiyachi (MTT)", "Воспитатель (ДОУ)", "Preschool teacher"),
+    "mttdir": ("Dir. o'rinbosari (MTT)", "Зам. директора (ДОУ)", "Preschool deputy head"),
+    "mttpsix": ("Psixolog (MTT)", "Психолог (ДОУ)", "Preschool psychologist"),
+    "mttdef": ("Defektolog (MTT)", "Дефектолог (ДОУ)", "Preschool special ed"),
+    "mttlogo": ("Logoped (MTT)", "Логопед (ДОУ)", "Preschool speech therapy"),
+    "mttjt": ("Jismoniy tarbiya (MTT)", "Физкультура (ДОУ)", "Preschool PE"),
+    "mttmus": ("Musiqa rahbari (MTT)", "Муз. руководитель (ДОУ)", "Preschool music"),
 }
 CATEGORIES = ("oliy", "birinchi", "ikkinchi", "mutaxassis")
 SECTIONS = {"mock": (50, 70), "subject": (20, 60), "standard": (10, 60), "pedagogy": (10, 90)}

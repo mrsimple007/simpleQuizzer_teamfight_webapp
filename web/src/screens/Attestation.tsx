@@ -25,6 +25,7 @@ const SUBJECT_ICON: Record<string, string> = {
   geo: "🌍", info: "💻", prim: "✏️", huquq: "⚖️",
   jt: "⚽", mus: "🎵", art: "🎨", tex: "🛠", iqt: "💰", chqbt: "🎖", davlat: "🇺🇿", ruschet: "🗣",
   nem: "🇩🇪", fra: "🇫🇷", psix: "🧠", defekt: "🧩", mtt: "🧸",
+  mttdir: "📋", mttpsix: "💭", mttdef: "🤝", mttlogo: "👄", mttjt: "🤸", mttmus: "🎶",
 };
 
 export const catName = (c: AttCategory) => t(`attCat_${c}` as TKey);

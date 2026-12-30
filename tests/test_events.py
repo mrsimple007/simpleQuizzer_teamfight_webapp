@@ -92,3 +92,9 @@ def test_first_day_steps_counted_once_a_day(bumps):
     for what in ("first_visit", "first_ball", "first_ball_go", "first_visit"):
         assert c.post("/api/game/seen", json={"what": what}).status_code == 200
     assert [p["p_kind"] for _, p in bumps] == ["first_visit_go", "first_ball_shown", "first_ball_go"]
+
+
+def test_opened_from_daily_button_counted_once_a_day(bumps):
+    c = client(43)
+    c.post("/api/game/seen", json={"what": "s_daily"}); c.post("/api/game/seen", json={"what": "s_daily"})
+    assert bumps == [("game_event_bump", {"p_kind": "open_s_daily", "p_n": 1})]

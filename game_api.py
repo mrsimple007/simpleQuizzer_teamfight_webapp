@@ -142,7 +142,9 @@ def mistake_fixed_later(user_id: int) -> None:
 
 SEEN_KINDS = {"rating": "rating_open", "uni_prompt": "uni_prompt_shown",      # what the app may report as opened
               # 🧭 first day: opened straight into Kunlik 10; the "you're in the team" step shown / its button
-              "first_visit": "first_visit_go", "first_ball": "first_ball_shown", "first_ball_go": "first_ball_go"}
+              "first_visit": "first_visit_go", "first_ball": "first_ball_shown", "first_ball_go": "first_ball_go",
+              # opened from a bot button with ?s=daily (the New Year message, reminders): compare with the days before
+              "s_daily": "open_s_daily"}
 _seen: Dict[str, Any] = {"day": set()}
 _event_warned = False
 

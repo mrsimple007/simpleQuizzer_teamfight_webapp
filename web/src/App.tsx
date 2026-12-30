@@ -73,6 +73,7 @@ export default function App() {
     const start = routeFromStartParam();
     const plain = !start && !location.hash.startsWith("#/");     // opened with no screen asked for
     if (start && !location.hash.startsWith("#/")) go(start, true);
+    if (start?.name === "daily") api.seen("s_daily").catch(() => {});      // once per user per day on the server
     api.me()
       .then((m) => {
         setLang(m.language);

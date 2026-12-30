@@ -1641,6 +1641,9 @@ body::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 
 .att-fail { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px; border-radius: 18px; color: var(--bad);
   background: var(--bad-bg); border: 1px solid rgba(242, 104, 90, 0.35); font-size: 14px; }
 .att-fail span { color: var(--text); }
+.att-fail-pack { flex-basis: 100%; display: flex; flex-direction: column; gap: 10px; padding-top: 10px;
+  border-top: 1px solid rgba(242, 104, 90, 0.25); }
+.att-fail-pack .btn { align-self: flex-start; }
 .att-empty { padding: 18px; border-radius: 18px; background: var(--surf); color: var(--text2); font-size: 14px; text-align: center; }
 
 .att-group { --tc: var(--ink); display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 20px; background: var(--surf);

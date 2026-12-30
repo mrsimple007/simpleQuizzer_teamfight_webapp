@@ -6,7 +6,7 @@ import {
 import { getLang, money, t, type TKey } from "../i18n";
 import { go } from "../router";
 import { BOT_USERNAME, confirmDialog, haptic, openTelegram, tg } from "../tg";
-import { Icon, Spinner } from "../ui";
+import { Icon, Spinner, toast } from "../ui";
 
 /** 🎓 Teacher attestation (bot repo ADR 0025): subject -> category -> section, the bot makes the
  *  test (first one free, same price as the chat), the app's player runs it, the result screen
@@ -45,7 +45,8 @@ export default function Attestation({ s, c }: { s?: string; c?: string }) {
   const [category, setCategory] = useState<AttCategory | null>(null);
   const [gen, setGen] = useState<Gen | null>(null);
   const [slow, setSlow] = useState(false);
-  const [fail, setFail] = useState<{ text: string; topUp?: boolean } | null>(null);
+  const [fail, setFail] = useState<{ text: string; topUp?: boolean; pack?: boolean } | null>(null);
+  const [buying, setBuying] = useState(false);
   const alive = useRef(true);
   const stepRef = useRef<HTMLDivElement>(null);
   useEffect(() => () => { alive.current = false; }, []);
@@ -81,7 +82,11 @@ export default function Attestation({ s, c }: { s?: string; c?: string }) {
   };
 
   const free = !!data && (data.free_first || data.daily_left > 0);
-  const priceLabel = (p: number) => (data?.free_first ? t("attFree") : data && data.daily_left > 0 ? t("attDailyFree") : t("attPrice", { p: money(p) }));
+  const credits = data?.pack?.credits ?? 0;
+  const covered = free || credits > 0;           // the bot's order: free first test, Premium's daily one, the pack
+  const priceLabel = (p: number) => (data?.free_first ? t("attFree") : data && data.daily_left > 0 ? t("attDailyFree")
+    : credits > 0 ? t("attFromPack") : t("attPrice", { p: money(p) }));
+  const short = (p: number) => ({ text: t("errInsufficient", { p: money(p) }), topUp: true, pack: !!data?.pack });
 
   const follow = async (jobId: string, price: number) => {
     const started = Date.now();
@@ -99,7 +104,7 @@ export default function Attestation({ s, c }: { s?: string; c?: string }) {
         if (job.status === "failed") {
           haptic.bad();
           setGen(null);
-          setFail(job.error === "insufficient_balance" ? { text: t("errInsufficient", { p: money(price) }), topUp: true }
+          setFail(job.error === "insufficient_balance" ? short(price)
             : { text: t("attGenFail") });
           return;
         }
@@ -110,13 +115,15 @@ export default function Attestation({ s, c }: { s?: string; c?: string }) {
   const start = async (section: AttSection) => {
     if (!data || !subject || !category || gen) return;
     const sec = data.sections.find((x) => x.key === section)!;
-    if (!free) {
-      if (data.balance_uzs < sec.price_uzs) {
+    if (!covered) {
+      const pk = data.pack;
+      if (pk?.intent && data.balance_uzs >= pk.price_uzs) {      // chosen at the paywall: the bot buys it now
+        if (!(await confirmDialog(t("attPackAuto", { p: money(pk.price_uzs), n: pk.tests })))) return;
+      } else if (data.balance_uzs < sec.price_uzs) {
         haptic.bad();
-        setFail({ text: t("errInsufficient", { p: money(sec.price_uzs) }), topUp: true });
+        setFail(short(sec.price_uzs));
         return;
-      }
-      if (!(await confirmDialog(t("attPayConfirm", { p: money(sec.price_uzs) })))) return;
+      } else if (!(await confirmDialog(t("attPayConfirm", { p: money(sec.price_uzs) })))) return;
     }
     haptic.select();
     setFail(null);
@@ -128,11 +135,33 @@ export default function Attestation({ s, c }: { s?: string; c?: string }) {
     } catch (e) {
       const status = (e as ApiError).status;
       haptic.bad();
-      setFail(status === 402 ? { text: t("errInsufficient", { p: money(sec.price_uzs) }), topUp: true }
+      setFail(status === 402 ? short(sec.price_uzs)
         : status === 429 ? { text: t("errBusy") }
         : status === 409 ? { text: t("startBotFirst") }
         : status === 0 ? { text: t("offline") }
         : { text: t("errGeneration") });
+    }
+  };
+
+  const buyPack = async () => {
+    if (buying) return;
+    setBuying(true);
+    try {
+      const r = await api.attPack();
+      if (r.ok) {
+        haptic.ok();
+        toast(t("attPackBought", { n: r.credits }), "ok");
+        setFail(null);
+        load();
+      } else {
+        haptic.bad();
+        setFail({ text: t("attPackShort", { b: money(r.balance_uzs), need: money(r.need_uzs) }), topUp: true });
+      }
+    } catch (e) {
+      haptic.bad();
+      toast((e as ApiError).status === 0 ? t("offline") : t("loadError"), "bad");
+    } finally {
+      setBuying(false);
     }
   };
 
@@ -161,6 +190,7 @@ export default function Attestation({ s, c }: { s?: string; c?: string }) {
         <div className="att-hero-foot">
           <b className="num">{t("attExamLine")}</b>
           {data?.free_first && <span className="att-free">{t("attFreeFirst")}</span>}
+          {!data?.free_first && credits > 0 && <span className="att-free">{t("attPackLeft", { n: credits })}</span>}
         </div>
         {best >= 0 && <span className="att-hero-best">{t("attBestLine", { n: best })}</span>}
       </section>
@@ -269,7 +299,7 @@ export default function Attestation({ s, c }: { s?: string; c?: string }) {
                       <span className="s">{t("attSecSub_" + key as TKey)}</span>
                       <span className="m">{t("attQ", { n: sec.n })} · {t("attMin", { n: minutes })}{g ? ` · ${t("attBest", { n: g.best })}` : ""}</span>
                     </span>
-                    <span className={`att-price ${free ? "free" : ""}`}>{priceLabel(sec.price_uzs)}</span>
+                    <span className={`att-price ${covered ? "free" : ""}`}>{priceLabel(sec.price_uzs)}</span>
                   </button>
                 );
               })}
@@ -280,6 +310,15 @@ export default function Attestation({ s, c }: { s?: string; c?: string }) {
             <div className="att-fail" role="alert">
               <Icon name="alert" />
               <span style={{ flex: 1 }}>{fail.text}</span>
+              {fail.pack && data.pack && (
+                <div className="att-fail-pack">
+                  <span>{t("attPackLine", { n: data.pack.tests, p: money(data.pack.price_uzs), each: money(data.pack.each_uzs),
+                    one: money(Math.min(...data.sections.map((x) => x.price_uzs))) })}</span>
+                  <button className="btn btn-primary" onClick={buyPack} disabled={buying}>
+                    {buying ? <Spinner /> : t("attPackBuy", { p: money(data.pack.price_uzs) })}
+                  </button>
+                </div>
+              )}
               {fail.topUp && <button className="btn btn-secondary" onClick={topUp}>{t("topUp")}</button>}
             </div>
           )}

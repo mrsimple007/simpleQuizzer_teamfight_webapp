@@ -54,7 +54,11 @@ export type AttOverview = {
   profile: { subject: string; category: AttCategory } | null;
   progress: { tests: number; groups: AttGroup[]; recent: { subject: string; section: AttSection; score: number; at: string }[] };
   ready: boolean;
+  // 🎟 teacher pack (bot repo src/att_pack.py): tests left, chosen without enough balance (3 days), still to add
+  pack?: { tests: number; price_uzs: number; each_uzs: number; credits: number; intent: boolean; need_uzs: number };
 };
+export type AttPackBuy = { ok: true; credits: number; balance_uzs: number }
+  | { ok: false; reason: "balance"; balance_uzs: number; need_uzs: number };
 
 export type AvtTicket = { ticket: number; quiz_id: string; questions: number; pictures: number; status: "passed" | "failed" | null };
 export type Avtotest = {
@@ -237,6 +241,7 @@ export const api = {
   mistakeAnswer: (quiz_id: string, q_key: string, choice: number[]) => call<Reveal>("POST", "/mistakes/answer", { quiz_id, q_key, choice }),
   att: () => call<AttOverview>("GET", "/att"),
   attJob: (body: { subject: string; category: AttCategory; section: AttSection }) => call<{ job_id: string }>("POST", "/att/job", body),
+  attPack: () => call<AttPackBuy>("POST", "/att/pack"),
   createOptions: () => call<CreateOptions>("GET", "/create/options"),
   createTopic: (body: { topic: string; questions: number; lang: string; quiz_time: number }) =>
     call<{ job_id: string }>("POST", "/create/topic", body),
